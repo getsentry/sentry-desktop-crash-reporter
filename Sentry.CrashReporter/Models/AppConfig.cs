@@ -30,6 +30,7 @@ public record AppConfig
     public bool? WindowClosable { get; init; }
     public string? LogoLight { get; init; }
     public string? LogoDark { get; init; }
+    public string? AppIcon { get; init; }
     [JsonConverter(typeof(JsonStringEnumConverter<CacheKeep>))]
     public CacheKeep? CacheKeep { get; init; }
     public string[]? Views { get; init; }
@@ -121,6 +122,41 @@ public record AppConfig
         ApplyLogoOverride(resources, LogoDark, "Dark");
     }
 
+    /// <summary>
+    ///     Overrides the app icon of the given window, e.g. in the title bar and taskbar.
+    ///     Has no effect on platforms where the window icon cannot be changed at runtime.
+    /// </summary>
+    public void ApplyAppIcon(Window window)
+    {
+        if (string.IsNullOrEmpty(AppIcon))
+        {
+            return;
+        }
+
+        var fullPath = ResolvePath(AppIcon);
+
+        try
+        {
+            if (!File.Exists(fullPath))
+            {
+                typeof(AppConfig).Log().LogWarning("App icon not found: {Path}", fullPath);
+                return;
+            }
+
+            window.AppWindow.SetIcon(fullPath);
+        }
+        catch (Exception ex)
+        {
+            // never fail to launch due to a custom icon
+            typeof(AppConfig).Log().LogWarning(ex, "Failed to load app icon: {Path}", fullPath);
+        }
+    }
+
+    private static string ResolvePath(string path) =>
+        Path.IsPathRooted(path)
+            ? path
+            : Path.Combine(AppContext.BaseDirectory, path);
+
     private static void ApplyLogoOverride(ResourceDictionary resources, string? logoPath, string themeKey)
     {
         if (string.IsNullOrEmpty(logoPath))
@@ -128,9 +164,7 @@ public record AppConfig
             return;
         }
 
-        var fullPath = Path.IsPathRooted(logoPath)
-            ? logoPath
-            : Path.Combine(AppContext.BaseDirectory, logoPath);
+        var fullPath = ResolvePath(logoPath);
 
         try
         {

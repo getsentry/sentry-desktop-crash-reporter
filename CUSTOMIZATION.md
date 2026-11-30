@@ -119,6 +119,7 @@ settings into the sentry-native database directory.
     "CacheKeep": "Always",
     "LogoLight": "branding/logo-light.png",
     "LogoDark": "branding/logo-dark.png",
+    "AppIcon": "branding/icon.png",
     "SystemAccentColor": "#4CAF50"
   }
 }
@@ -138,6 +139,7 @@ settings into the sentry-native database directory.
 | `Views` | Views to show, in tab order. Supported values: `feedback`, `tags`, `contexts`, `extra`, `sdk`, `user`, `attachments`, `stacktrace`, `envelope`. The first listed view that has data is selected at startup. If none of the listed views has data, the feedback view is shown, even when it is not listed. Unknown names are ignored. Shows all views in the default order when omitted. |
 | `LogoLight` | Path to a custom logo image for light theme (relative to the binary or absolute). |
 | `LogoDark` | Path to a custom logo image for dark theme (relative to the binary or absolute). |
+| `AppIcon` | Path to a custom app icon image, shown in the window title bar and taskbar (relative to the binary or absolute). PNG and ICO are supported. Use a square image; other aspect ratios are stretched to fit. Currently takes effect on Windows only. |
 | `SystemAccentColor` | Primary brand color (`#RRGGBB` or `#AARRGGBB`). |
 | `SystemAccentColorLight1` – `Light3` | Optional light variants. Auto-derived if omitted. |
 | `SystemAccentColorDark1` – `Dark3` | Optional dark variants. Auto-derived if omitted. |
