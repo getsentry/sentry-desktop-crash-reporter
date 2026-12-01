@@ -193,6 +193,23 @@ public class AppConfigTests
     }
 
     [Test]
+    public void Load_AppIcon_ReturnsValue()
+    {
+        var dir = WriteConfig("""
+        {
+          "AppConfig": {
+            "AppIcon": "icon.png"
+          }
+        }
+        """);
+
+        var result = AppConfig.Load(dir);
+
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.AppIcon, Is.EqualTo("icon.png"));
+    }
+
+    [Test]
     public void Load_EmptyCancelButtonText_ReturnsEmptyString()
     {
         var dir = WriteConfig("""
@@ -278,5 +295,30 @@ public class AppConfigTests
         var result = AppConfig.Load(null, "/nonexistent", dir);
 
         Assert.That(result!.WindowTitle, Is.EqualTo("Found"));
+    }
+
+    [Test]
+    public void GetAppIconPath_NoAppIcon_ReturnsNull()
+    {
+        var config = new AppConfig();
+
+        Assert.That(config.GetAppIconPath(), Is.Null);
+    }
+
+    [Test]
+    public void GetAppIconPath_AbsolutePath_ReturnsSamePath()
+    {
+        var path = Path.Combine(_tempDir, "icon.png");
+        var config = new AppConfig { AppIcon = path };
+
+        Assert.That(config.GetAppIconPath(), Is.EqualTo(path));
+    }
+
+    [Test]
+    public void GetAppIconPath_RelativePath_ResolvesAgainstBaseDirectory()
+    {
+        var config = new AppConfig { AppIcon = "branding/icon.png" };
+
+        Assert.That(config.GetAppIconPath(), Is.EqualTo(Path.Combine(AppContext.BaseDirectory, "branding/icon.png")));
     }
 }

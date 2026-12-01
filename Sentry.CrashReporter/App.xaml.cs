@@ -154,7 +154,8 @@ public partial class App : Application
             );
         MainWindow = builder.Window;
 
-        Services.GetRequiredService<AppConfig>().Apply(Resources);
+        var config = Services.GetRequiredService<AppConfig>();
+        config.Apply(Resources);
 
         MainWindow.Title = (Resources["WindowTitle"] as string)!;
         MainWindow.Resize(DefaultWindowWidth, DefaultWindowHeight);
@@ -167,6 +168,7 @@ public partial class App : Application
         MainWindow.UseStudio();
 #endif
         MainWindow.SetWindowIcon();
+        MainWindow.SetIconFromFile(config.GetAppIconPath());
 
         var windowService = Services.GetRequiredService<IWindowService>();
         windowService.Register(MainWindow);

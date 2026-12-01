@@ -30,6 +30,7 @@ public record AppConfig
     public bool? WindowClosable { get; init; }
     public string? LogoLight { get; init; }
     public string? LogoDark { get; init; }
+    public string? AppIcon { get; init; }
     [JsonConverter(typeof(JsonStringEnumConverter<CacheKeep>))]
     public CacheKeep? CacheKeep { get; init; }
     public string[]? Views { get; init; }
@@ -121,6 +122,14 @@ public record AppConfig
         ApplyLogoOverride(resources, LogoDark, "Dark");
     }
 
+    public string? GetAppIconPath() =>
+        string.IsNullOrEmpty(AppIcon) ? null : ResolvePath(AppIcon);
+
+    private static string ResolvePath(string path) =>
+        Path.IsPathRooted(path)
+            ? path
+            : Path.Combine(AppContext.BaseDirectory, path);
+
     private static void ApplyLogoOverride(ResourceDictionary resources, string? logoPath, string themeKey)
     {
         if (string.IsNullOrEmpty(logoPath))
@@ -128,9 +137,7 @@ public record AppConfig
             return;
         }
 
-        var fullPath = Path.IsPathRooted(logoPath)
-            ? logoPath
-            : Path.Combine(AppContext.BaseDirectory, logoPath);
+        var fullPath = ResolvePath(logoPath);
 
         try
         {
