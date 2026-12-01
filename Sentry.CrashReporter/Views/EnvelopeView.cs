@@ -25,7 +25,7 @@ public sealed class EnvelopeView : ReactivePage<EnvelopeViewModel>
                 .DisposeWith(d);
         });
 
-        this.Background(ThemeResource.Get<Brush>("ApplicationPageBackgroundThemeBrush"))
+        this.Background(ThemeResource.Get<Brush>("BackgroundColorBrush"))
             .Content(new Grid()
                 .DataContext(ViewModel, (view, vm) => view
                 .Children(

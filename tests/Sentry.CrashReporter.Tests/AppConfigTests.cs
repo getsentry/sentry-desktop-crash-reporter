@@ -210,6 +210,35 @@ public class AppConfigTests
     }
 
     [Test]
+    public void Load_ThemeVariants_ReturnsValues()
+    {
+        var dir = WriteConfig("""
+        {
+          "AppConfig": {
+            "Accent": "#111111",
+            "AccentLight": "#222222",
+            "AccentDark": "#333333",
+            "Background": "#444444",
+            "BackgroundLight": "#555555",
+            "BackgroundDark": "#666666",
+            "Logo": "logo.png"
+          }
+        }
+        """);
+
+        var result = AppConfig.Load(dir);
+
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.Accent, Is.EqualTo("#111111"));
+        Assert.That(result.AccentLight, Is.EqualTo("#222222"));
+        Assert.That(result.AccentDark, Is.EqualTo("#333333"));
+        Assert.That(result.Background, Is.EqualTo("#444444"));
+        Assert.That(result.BackgroundLight, Is.EqualTo("#555555"));
+        Assert.That(result.BackgroundDark, Is.EqualTo("#666666"));
+        Assert.That(result.Logo, Is.EqualTo("logo.png"));
+    }
+
+    [Test]
     public void Load_EmptyCancelButtonText_ReturnsEmptyString()
     {
         var dir = WriteConfig("""
