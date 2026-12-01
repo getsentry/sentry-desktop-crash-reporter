@@ -122,10 +122,6 @@ public record AppConfig
         ApplyLogoOverride(resources, LogoDark, "Dark");
     }
 
-    /// <summary>
-    ///     Overrides the app icon of the given window, e.g. in the title bar and taskbar.
-    ///     Has no effect on platforms where the window icon cannot be changed at runtime.
-    /// </summary>
     public void ApplyAppIcon(Window window)
     {
         if (string.IsNullOrEmpty(AppIcon))
@@ -143,6 +139,7 @@ public record AppConfig
                 return;
             }
 
+            // no effect on platforms where the window icon cannot be changed at runtime
             window.AppWindow.SetIcon(fullPath);
         }
         catch (Exception ex)

@@ -82,7 +82,6 @@ public class AppConfigTests
             "HeaderText": "Test Header",
             "LogoLight": "light.png",
             "LogoDark": "dark.png",
-            "AppIcon": "icon.png",
             "SystemAccentColor": "#FF6600"
           }
         }
@@ -95,7 +94,6 @@ public class AppConfigTests
         Assert.That(result.HeaderText, Is.EqualTo("Test Header"));
         Assert.That(result.LogoLight, Is.EqualTo("light.png"));
         Assert.That(result.LogoDark, Is.EqualTo("dark.png"));
-        Assert.That(result.AppIcon, Is.EqualTo("icon.png"));
         Assert.That(result.SystemAccentColor, Is.EqualTo("#FF6600"));
     }
 
@@ -121,7 +119,6 @@ public class AppConfigTests
         Assert.That(result.WindowClosable, Is.Null);
         Assert.That(result.LogoLight, Is.Null);
         Assert.That(result.LogoDark, Is.Null);
-        Assert.That(result.AppIcon, Is.Null);
         Assert.That(result.SystemAccentColor, Is.Null);
     }
 
@@ -193,6 +190,23 @@ public class AppConfigTests
 
         Assert.That(result, Is.Not.Null);
         Assert.That(result!.Views, Is.EqualTo(new[] { "stacktrace", "feedback" }));
+    }
+
+    [Test]
+    public void Load_AppIcon_ReturnsValue()
+    {
+        var dir = WriteConfig("""
+        {
+          "AppConfig": {
+            "AppIcon": "icon.png"
+          }
+        }
+        """);
+
+        var result = AppConfig.Load(dir);
+
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.AppIcon, Is.EqualTo("icon.png"));
     }
 
     [Test]
