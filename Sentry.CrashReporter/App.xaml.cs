@@ -168,7 +168,7 @@ public partial class App : Application
         MainWindow.UseStudio();
 #endif
         MainWindow.SetWindowIcon();
-        config.ApplyAppIcon(MainWindow);
+        MainWindow.SetIcon(config.GetAppIconPath());
 
         var windowService = Services.GetRequiredService<IWindowService>();
         windowService.Register(MainWindow);

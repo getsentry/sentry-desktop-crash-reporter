@@ -296,4 +296,37 @@ public class AppConfigTests
 
         Assert.That(result!.WindowTitle, Is.EqualTo("Found"));
     }
+
+    [Test]
+    public void GetAppIconPath_NoAppIcon_ReturnsNull()
+    {
+        var config = new AppConfig();
+
+        Assert.That(config.GetAppIconPath(), Is.Null);
+    }
+
+    [Test]
+    public void GetAppIconPath_EmptyAppIcon_ReturnsNull()
+    {
+        var config = new AppConfig { AppIcon = "" };
+
+        Assert.That(config.GetAppIconPath(), Is.Null);
+    }
+
+    [Test]
+    public void GetAppIconPath_AbsolutePath_ReturnsSamePath()
+    {
+        var path = Path.Combine(_tempDir, "icon.png");
+        var config = new AppConfig { AppIcon = path };
+
+        Assert.That(config.GetAppIconPath(), Is.EqualTo(path));
+    }
+
+    [Test]
+    public void GetAppIconPath_RelativePath_ResolvesAgainstBaseDirectory()
+    {
+        var config = new AppConfig { AppIcon = "branding/icon.png" };
+
+        Assert.That(config.GetAppIconPath(), Is.EqualTo(Path.Combine(AppContext.BaseDirectory, "branding/icon.png")));
+    }
 }

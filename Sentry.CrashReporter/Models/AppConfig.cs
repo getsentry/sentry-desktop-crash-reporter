@@ -122,32 +122,8 @@ public record AppConfig
         ApplyLogoOverride(resources, LogoDark, "Dark");
     }
 
-    public void ApplyAppIcon(Window window)
-    {
-        if (string.IsNullOrEmpty(AppIcon))
-        {
-            return;
-        }
-
-        var fullPath = ResolvePath(AppIcon);
-
-        try
-        {
-            if (!File.Exists(fullPath))
-            {
-                typeof(AppConfig).Log().LogWarning("App icon not found: {Path}", fullPath);
-                return;
-            }
-
-            // no effect on platforms where the window icon cannot be changed at runtime
-            window.AppWindow.SetIcon(fullPath);
-        }
-        catch (Exception ex)
-        {
-            // never fail to launch due to a custom icon
-            typeof(AppConfig).Log().LogWarning(ex, "Failed to load app icon: {Path}", fullPath);
-        }
-    }
+    public string? GetAppIconPath() =>
+        string.IsNullOrEmpty(AppIcon) ? null : ResolvePath(AppIcon);
 
     private static string ResolvePath(string path) =>
         Path.IsPathRooted(path)

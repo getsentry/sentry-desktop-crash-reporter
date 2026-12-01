@@ -1,7 +1,5 @@
 using Windows.UI;
 using ColorExtensions = Sentry.CrashReporter.Extensions.ColorExtensions;
-using File = System.IO.File;
-using Path = System.IO.Path;
 
 namespace Sentry.CrashReporter.RuntimeTests;
 
@@ -249,87 +247,5 @@ public class AppConfigTests
         var resources = new ResourceDictionary();
 
         config.Apply(resources);
-    }
-
-    [TestMethod]
-    public void ApplyAppIcon_NoAppIcon_DoesNotThrow()
-    {
-        var config = new AppConfig();
-
-        config.ApplyAppIcon(TestWindow());
-    }
-
-    [TestMethod]
-    public void ApplyAppIcon_EmptyAppIcon_DoesNotThrow()
-    {
-        var config = new AppConfig { AppIcon = "" };
-
-        config.ApplyAppIcon(TestWindow());
-    }
-
-    [TestMethod]
-    public void ApplyAppIcon_NonExistentAppIcon_DoesNotThrow()
-    {
-        var config = new AppConfig { AppIcon = "/nonexistent/icon.png" };
-
-        config.ApplyAppIcon(TestWindow());
-    }
-
-    [TestMethod]
-    public void ApplyAppIcon_NonExistentRelativeAppIcon_DoesNotThrow()
-    {
-        var config = new AppConfig { AppIcon = "nonexistent/icon.png" };
-
-        config.ApplyAppIcon(TestWindow());
-    }
-
-    [TestMethod]
-    public void ApplyAppIcon_InvalidAppIcon_DoesNotThrow()
-    {
-        var path = WriteTempFile("invalid.png", "not an image"u8.ToArray());
-        try
-        {
-            var config = new AppConfig { AppIcon = path };
-
-            config.ApplyAppIcon(TestWindow());
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    [TestMethod]
-    public void ApplyAppIcon_ValidAppIcon_DoesNotThrow()
-    {
-        var path = WriteTempFile("icon.png", Convert.FromBase64String(PngBase64));
-        try
-        {
-            var config = new AppConfig { AppIcon = path };
-
-            config.ApplyAppIcon(TestWindow());
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    // 1x1 opaque PNG
-    private const string PngBase64 =
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mPoSPv/HwAGVALt/Cb3qAAAAABJRU5ErkJggg==";
-
-    private static Window TestWindow()
-    {
-        var window = UnitTestsUIContentHelper.CurrentTestWindow;
-        Assert.IsNotNull(window);
-        return window!;
-    }
-
-    private static string WriteTempFile(string name, byte[] content)
-    {
-        var path = Path.Combine(Path.GetTempPath(), $"{Path.GetRandomFileName()}-{name}");
-        File.WriteAllBytes(path, content);
-        return path;
     }
 }

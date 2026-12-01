@@ -34,6 +34,33 @@ public static class WindowExtensions
 #endif
     }
 
+    public static void SetIcon(this Window window, string? iconPath)
+    {
+#if !__WASM__
+        if (string.IsNullOrEmpty(iconPath))
+        {
+            return;
+        }
+
+        try
+        {
+            if (!File.Exists(iconPath))
+            {
+                typeof(WindowExtensions).Log().LogWarning("Window icon not found: {Path}", iconPath);
+                return;
+            }
+
+            // no effect on platforms where the window icon cannot be changed at runtime
+            window.AppWindow.SetIcon(iconPath);
+        }
+        catch (Exception ex)
+        {
+            // never fail to launch due to a custom icon
+            typeof(WindowExtensions).Log().LogWarning(ex, "Failed to set window icon: {Path}", iconPath);
+        }
+#endif
+    }
+
     public static void SetClosable(this Window window, bool closable)
     {
 #if !__WASM__
