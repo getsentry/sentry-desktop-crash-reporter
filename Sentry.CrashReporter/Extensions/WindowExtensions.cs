@@ -34,7 +34,7 @@ public static class WindowExtensions
 #endif
     }
 
-    public static void SetIcon(this Window window, string? iconPath)
+    public static void SetIconFromFile(this Window window, string? iconPath)
     {
 #if !__WASM__
         if (string.IsNullOrEmpty(iconPath))

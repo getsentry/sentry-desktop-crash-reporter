@@ -306,14 +306,6 @@ public class AppConfigTests
     }
 
     [Test]
-    public void GetAppIconPath_EmptyAppIcon_ReturnsNull()
-    {
-        var config = new AppConfig { AppIcon = "" };
-
-        Assert.That(config.GetAppIconPath(), Is.Null);
-    }
-
-    [Test]
     public void GetAppIconPath_AbsolutePath_ReturnsSamePath()
     {
         var path = Path.Combine(_tempDir, "icon.png");

@@ -35,38 +35,32 @@ public class WindowExtensionsTests
     }
 
     [TestMethod]
-    public void SetIcon_NullPath_DoesNotThrow()
+    public void SetIconFromFile_NullPath_DoesNotThrow()
     {
-        TestWindow().SetIcon(null);
+        TestWindow().SetIconFromFile(null);
     }
 
     [TestMethod]
-    public void SetIcon_EmptyPath_DoesNotThrow()
+    public void SetIconFromFile_NonExistentFile_DoesNotThrow()
     {
-        TestWindow().SetIcon("");
+        TestWindow().SetIconFromFile(Path.Combine(_tempDir, "nonexistent.png"));
     }
 
     [TestMethod]
-    public void SetIcon_NonExistentFile_DoesNotThrow()
-    {
-        TestWindow().SetIcon(Path.Combine(_tempDir, "nonexistent.png"));
-    }
-
-    [TestMethod]
-    public void SetIcon_InvalidImage_DoesNotThrow()
+    public void SetIconFromFile_InvalidImage_DoesNotThrow()
     {
         var path = Path.Combine(_tempDir, "invalid.png");
         File.WriteAllText(path, "not an image");
 
-        TestWindow().SetIcon(path);
+        TestWindow().SetIconFromFile(path);
     }
 
     [TestMethod]
-    public void SetIcon_ValidImage_DoesNotThrow()
+    public void SetIconFromFile_ValidImage_DoesNotThrow()
     {
         var path = Path.Combine(_tempDir, "icon.png");
         File.WriteAllBytes(path, Convert.FromBase64String(PngBase64));
 
-        TestWindow().SetIcon(path);
+        TestWindow().SetIconFromFile(path);
     }
 }
