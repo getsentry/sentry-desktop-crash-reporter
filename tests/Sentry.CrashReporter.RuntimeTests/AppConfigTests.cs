@@ -93,6 +93,18 @@ public class AppConfigTests
     }
 
     [TestMethod]
+    public void Apply_MidtoneAccentColor_ContrastsWithButtonFill()
+    {
+        var config = new AppConfig { Accent = "#5E81AC", AccentDark = "#88C0D0" };
+        var resources = new ResourceDictionary();
+
+        config.Apply(resources);
+
+        Assert.AreEqual(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF), GetForeground(resources, "Light"));
+        Assert.AreEqual(Color.FromArgb(0xFF, 0x00, 0x00, 0x00), GetForeground(resources, "Dark"));
+    }
+
+    [TestMethod]
     public void Apply_AccentButtonForeground_SetsForegroundForBothThemes()
     {
         var config = new AppConfig { SystemAccentColor = "#40FF0000", AccentButtonForeground = "#123456" };

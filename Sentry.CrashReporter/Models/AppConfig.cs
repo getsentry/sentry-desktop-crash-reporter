@@ -132,17 +132,21 @@ public record AppConfig
 
         if (ColorExtensions.TryParseHex(accentOverride ?? Accent ?? SystemAccentColor) is { } accent)
         {
+            var light2 = ColorExtensions.TryParseHex(SystemAccentColorLight2) ?? ColorExtensions.Lighten(accent, 0.20f);
+            var dark1 = ColorExtensions.TryParseHex(SystemAccentColorDark1) ?? ColorExtensions.Darken(accent, 0.10f);
             ApplyThemeColor(resources, "SystemAccentColor", accent, themeKey);
             ApplyThemeColor(resources, "SystemAccentColorLight1", ColorExtensions.TryParseHex(SystemAccentColorLight1) ?? ColorExtensions.Lighten(accent, 0.10f), themeKey);
-            ApplyThemeColor(resources, "SystemAccentColorLight2", ColorExtensions.TryParseHex(SystemAccentColorLight2) ?? ColorExtensions.Lighten(accent, 0.20f), themeKey);
+            ApplyThemeColor(resources, "SystemAccentColorLight2", light2, themeKey);
             ApplyThemeColor(resources, "SystemAccentColorLight3", ColorExtensions.TryParseHex(SystemAccentColorLight3) ?? ColorExtensions.Lighten(accent, 0.30f), themeKey);
-            ApplyThemeColor(resources, "SystemAccentColorDark1", ColorExtensions.TryParseHex(SystemAccentColorDark1) ?? ColorExtensions.Darken(accent, 0.10f), themeKey);
+            ApplyThemeColor(resources, "SystemAccentColorDark1", dark1, themeKey);
             ApplyThemeColor(resources, "SystemAccentColorDark2", ColorExtensions.TryParseHex(SystemAccentColorDark2) ?? ColorExtensions.Darken(accent, 0.20f), themeKey);
             ApplyThemeColor(resources, "SystemAccentColorDark3", ColorExtensions.TryParseHex(SystemAccentColorDark3) ?? ColorExtensions.Darken(accent, 0.35f), themeKey);
 
-            // contrast against the accent as rendered over the theme's page background
+            // Fluent fills accent buttons with Dark1 in light theme and Light2 in dark theme,
+            // so contrast against that fill as rendered over the theme's page background
+            var fill = themeKey == "Dark" ? light2 : dark1;
             var fg = ColorExtensions.TryParseHex(AccentButtonForeground);
-            ApplyThemeColor(resources, "AccentButtonForegroundColor", fg ?? ColorExtensions.ContrastForeground(ColorExtensions.Composite(accent, background ?? defaultBackground)), themeKey);
+            ApplyThemeColor(resources, "AccentButtonForegroundColor", fg ?? ColorExtensions.ContrastForeground(ColorExtensions.Composite(fill, background ?? defaultBackground)), themeKey);
         }
     }
 
