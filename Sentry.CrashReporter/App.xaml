@@ -41,6 +41,7 @@
             <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="{ThemeResource AccentButtonForegroundColor}" Opacity="0.9" />
             <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="{ThemeResource AccentButtonForegroundColor}" Opacity="0.75" />
             <SolidColorBrush x:Key="BackgroundColorBrush" Color="{ThemeResource BackgroundColor}" />
+            <SolidColorBrush x:Key="DataGridLinesBrush" Color="{ThemeResource SurfaceStrokeColorDefault}" />
 
             <x:String x:Key="WindowTitle">Sentry Crash Reporter</x:String>
             <x:Boolean x:Key="WindowClosable">True</x:Boolean>

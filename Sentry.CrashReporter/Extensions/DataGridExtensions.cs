@@ -17,6 +17,11 @@ public static class DataGridExtensions
         grid.RowHeight = 28;
         grid.Resources["DataGridCellFocusVisualPrimaryBrush"] = new SolidColorBrush(Colors.Transparent);
         grid.Resources["DataGridCellFocusVisualSecondaryBrush"] = new SolidColorBrush(Colors.Transparent);
+        grid.Resources["DataGridColumnHeaderBackgroundColor"] = Colors.Transparent;
+        grid.Resources["DataGridColumnHeaderHoveredBackgroundColor"] = Colors.Transparent;
+        grid.Resources["DataGridColumnHeaderPressedBackgroundColor"] = Colors.Transparent;
+        if (Application.Current.Resources.TryGetValue("DataGridLinesBrush", out var lines))
+            grid.Resources["SystemControlGridLinesBaseMediumLowBrush"] = lines;
 
         void UpdateAlternatingRowBackground(DataGrid g)
         {
