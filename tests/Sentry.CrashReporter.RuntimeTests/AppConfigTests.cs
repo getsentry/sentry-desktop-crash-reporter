@@ -145,6 +145,18 @@ public class AppConfigTests
     }
 
     [TestMethod]
+    public void Apply_InvalidThemeVariant_FallsBack()
+    {
+        var config = new AppConfig { Accent = "#FF6600", AccentDark = "", Background = "#FFF8E1", BackgroundLight = "nope" };
+        var resources = new ResourceDictionary();
+
+        config.Apply(resources);
+
+        Assert.AreEqual(ColorExtensions.ParseHex("#FF6600"), GetThemeColor(resources, "Dark", "SystemAccentColor"));
+        Assert.AreEqual(ColorExtensions.ParseHex("#FFF8E1"), GetThemeColor(resources, "Light", "BackgroundColor"));
+    }
+
+    [TestMethod]
     public void Apply_TranslucentAccentColor_ContrastsWithBackground()
     {
         var config = new AppConfig { SystemAccentColor = "#40FF0000", BackgroundLight = "#000000", BackgroundDark = "#FFFFFF" };

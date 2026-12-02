@@ -110,8 +110,8 @@ public record AppConfig
             resources["WindowClosable"] = WindowClosable;
         }
 
-        ApplyLogoOverride(resources, LogoLight ?? Logo, "Light");
-        ApplyLogoOverride(resources, LogoDark ?? Logo, "Dark");
+        ApplyLogoOverride(resources, string.IsNullOrEmpty(LogoLight) ? Logo : LogoLight, "Light");
+        ApplyLogoOverride(resources, string.IsNullOrEmpty(LogoDark) ? Logo : LogoDark, "Dark");
     }
 
     public string? GetAppIconPath() =>
@@ -124,13 +124,13 @@ public record AppConfig
 
     private void ApplyTheme(ResourceDictionary resources, string themeKey, string? accentOverride, string? backgroundOverride, Color defaultBackground)
     {
-        var background = ColorExtensions.TryParseHex(backgroundOverride ?? Background);
+        var background = ColorExtensions.TryParseHex(backgroundOverride) ?? ColorExtensions.TryParseHex(Background);
         if (background is { } bg)
         {
             ApplyThemeColor(resources, "BackgroundColor", bg, themeKey);
         }
 
-        if (ColorExtensions.TryParseHex(accentOverride ?? Accent ?? SystemAccentColor) is { } accent)
+        if ((ColorExtensions.TryParseHex(accentOverride) ?? ColorExtensions.TryParseHex(Accent) ?? ColorExtensions.TryParseHex(SystemAccentColor)) is { } accent)
         {
             var light2 = ColorExtensions.TryParseHex(SystemAccentColorLight2) ?? ColorExtensions.Lighten(accent, 0.20f);
             var dark1 = ColorExtensions.TryParseHex(SystemAccentColorDark1) ?? ColorExtensions.Darken(accent, 0.10f);
