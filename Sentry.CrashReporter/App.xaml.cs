@@ -25,7 +25,7 @@ public partial class App : Application
     {
         InitializeComponent();
         // Request the configured theme app-wide before any UI exists
-        if (Services.GetRequiredService<AppConfig>().Theme is { } configTheme)
+        if (Services.GetRequiredService<AppConfig>().GetRequestedTheme() is { } configTheme)
         {
             RequestedTheme = configTheme;
         }
@@ -167,7 +167,7 @@ public partial class App : Application
         MainWindow.SetPreferredMinSize(MinWindowWidth, MinWindowHeight);
         // Golden captures and a configured theme keep the theme requested at startup instead of following the OS
 #if !GOLDEN_TEST
-        if (config.Theme is null)
+        if (config.GetRequestedTheme() is null)
         {
             MainWindow.UseSystemTheme();
         }

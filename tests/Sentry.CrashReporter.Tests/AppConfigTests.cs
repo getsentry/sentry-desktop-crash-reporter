@@ -189,7 +189,7 @@ public class AppConfigTests
         var result = AppConfig.Load(dir);
 
         Assert.That(result, Is.Not.Null);
-        Assert.That(result!.Theme, Is.EqualTo(ApplicationTheme.Dark));
+        Assert.That(result!.Theme, Is.EqualTo(AppTheme.Dark));
     }
 
     [Test]
@@ -366,5 +366,16 @@ public class AppConfigTests
         var config = new AppConfig { AppIcon = "branding/icon.png" };
 
         Assert.That(config.GetAppIconPath(), Is.EqualTo(Path.Combine(AppContext.BaseDirectory, "branding/icon.png")));
+    }
+
+    [TestCase(null, null)]
+    [TestCase(AppTheme.System, null)]
+    [TestCase(AppTheme.Light, ApplicationTheme.Light)]
+    [TestCase(AppTheme.Dark, ApplicationTheme.Dark)]
+    public void GetRequestedTheme_PinsOnlyLightAndDark(AppTheme? theme, ApplicationTheme? expected)
+    {
+        var config = new AppConfig { Theme = theme };
+
+        Assert.That(config.GetRequestedTheme(), Is.EqualTo(expected));
     }
 }

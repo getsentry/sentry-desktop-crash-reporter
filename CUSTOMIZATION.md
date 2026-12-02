@@ -190,7 +190,7 @@ own accent and background for each theme.
 | `SubmitButton` | Submit button label. |
 | `CacheKeep` | Initial cache mode when the user has not selected one. Supported values: `None`, `Offline`, `Always`. Defaults to `Offline`. |
 | `Views` | Views to show, in tab order. Supported values: `feedback`, `tags`, `contexts`, `extra`, `sdk`, `user`, `attachments`, `stacktrace`, `envelope`. The first listed view that has data is selected at startup. If none of the listed views has data, the feedback view is shown, even when it is not listed. Unknown names are ignored. Shows all views in the default order when omitted. |
-| `Theme` | Theme to use instead of following the system theme. Supported values: `Light`, `Dark`. Follows the system theme when omitted. |
+| `Theme` | Color theme. Supported values: `System`, `Light`, `Dark`. Defaults to `System` (follows the system theme). |
 | `AppIcon` | Path to a custom app icon image, shown in the window title bar and taskbar (relative to the binary or absolute). PNG and ICO are supported. Use a square image; other aspect ratios are stretched to fit. Currently takes effect on Windows only. |
 | `Logo`<br>`LogoLight`<br>`LogoDark` | Path to a custom logo image (relative to the binary or absolute). `Logo` applies to both themes, and `LogoLight` and `LogoDark` override it for the light and dark theme. |
 | `Accent`<br>`AccentLight`<br>`AccentDark` | Primary brand color (`#RRGGBB` or `#AARRGGBB`). `Accent` applies to both themes, and `AccentLight` and `AccentDark` override it for the light and dark theme. `SystemAccentColor` is a legacy name for `Accent`. |

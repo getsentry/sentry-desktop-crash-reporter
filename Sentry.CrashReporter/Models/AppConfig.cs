@@ -41,8 +41,8 @@ public record AppConfig
     [JsonConverter(typeof(JsonStringEnumConverter<CacheKeep>))]
     public CacheKeep? CacheKeep { get; init; }
     public string[]? Views { get; init; }
-    [JsonConverter(typeof(JsonStringEnumConverter<ApplicationTheme>))]
-    public ApplicationTheme? Theme { get; init; }
+    [JsonConverter(typeof(JsonStringEnumConverter<AppTheme>))]
+    public AppTheme? Theme { get; init; }
 
     private const string FileName = "appsettings.json";
 
@@ -118,6 +118,13 @@ public record AppConfig
 
     public string? GetAppIconPath() =>
         string.IsNullOrEmpty(AppIcon) ? null : ResolvePath(AppIcon);
+
+    public ApplicationTheme? GetRequestedTheme() => Theme switch
+    {
+        AppTheme.Light => ApplicationTheme.Light,
+        AppTheme.Dark => ApplicationTheme.Dark,
+        _ => null
+    };
 
     private static string ResolvePath(string path) =>
         Path.IsPathRooted(path)
