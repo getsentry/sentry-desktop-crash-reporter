@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+### Features
+
+- feat: Fully customizable light and dark themes by @jpnurmi in [#350](https://github.com/getsentry/sentry-desktop-crash-reporter/pull/350)
+- feat: Configurable app icon by @tustanivsky in [#349](https://github.com/getsentry/sentry-desktop-crash-reporter/pull/349)
+
+### Fixes
+
+- fix: Allow closing the window when the report cannot be submitted by @jpnurmi in [#353](https://github.com/getsentry/sentry-desktop-crash-reporter/pull/353)
+- fix: Keep translucent accent button text readable by @jpnurmi in [#348](https://github.com/getsentry/sentry-desktop-crash-reporter/pull/348)
+
 ## 0.3.6
 
 ### Dependencies
