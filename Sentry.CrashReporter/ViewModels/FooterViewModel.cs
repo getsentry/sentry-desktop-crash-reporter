@@ -219,7 +219,8 @@ public partial class FooterViewModel : ReactiveObject
         catch (Exception e)
         {
             ErrorMessage = e.Message;
-            _window.SetClosable(App.CanClose);
+            // Submit failed (e.g. offline), allow closing
+            _window.SetClosable(true);
         }
         finally
         {

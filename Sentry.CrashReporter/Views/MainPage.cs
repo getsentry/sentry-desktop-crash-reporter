@@ -234,10 +234,7 @@ public sealed class MainPage : Page
             closeAccelerator.Invoked += async (_, ev) =>
             {
                 ev.Handled = true;
-                if (App.CanClose)
-                {
-                    await App.Services.GetRequiredService<IWindowService>().RequestCloseAsync();
-                }
+                await App.Services.GetRequiredService<IWindowService>().RequestCloseAsync();
             };
             accelerators.Add(closeAccelerator);
         }

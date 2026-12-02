@@ -127,7 +127,8 @@ These are defined as resources in `App.xaml`:
 ```
 
 Setting `WindowClosable` to `False` disables the native close button and hides
-the Cancel button.
+the Cancel button. The close button is re-enabled if the report cannot be
+submitted.
 
 ## Runtime Customization
 

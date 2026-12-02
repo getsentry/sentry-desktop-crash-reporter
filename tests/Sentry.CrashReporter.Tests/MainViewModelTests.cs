@@ -244,6 +244,73 @@ public class MainViewModelTests
         Assert.That(viewModel.Envelope, Is.Null);
         Assert.That(MainPage.GetViews(config)[viewModel.SelectedIndex].Region, Is.EqualTo(expected));
     }
+
+    [Test]
+    public void MainViewModel_NoEnvelope_AllowsClosing()
+    {
+        // Arrange
+        var mockReporter = new Mock<ICrashReporter>();
+        mockReporter.Setup(x => x.LoadAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.FromResult<Envelope?>(null));
+        var mockWindow = new Mock<IWindowService>();
+
+        // Act
+        _ = new MainViewModel(mockReporter.Object, mockWindow.Object);
+
+        // Assert
+        mockWindow.Verify(x => x.SetClosable(true), Times.Once);
+    }
+
+    [Test]
+    public void MainViewModel_NoDsn_AllowsClosing()
+    {
+        // Arrange
+        var envelope = new Envelope(new JsonObject(), []);
+        var mockReporter = new Mock<ICrashReporter>();
+        mockReporter.Setup(x => x.LoadAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.FromResult<Envelope?>(envelope));
+        var mockWindow = new Mock<IWindowService>();
+
+        // Act
+        _ = new MainViewModel(mockReporter.Object, mockWindow.Object);
+
+        // Assert
+        mockWindow.Verify(x => x.SetClosable(true), Times.Once);
+    }
+
+    [Test]
+    public void MainViewModel_WithDsn_KeepsClosable()
+    {
+        // Arrange
+        var envelope = new Envelope(new JsonObject { ["dsn"] = "https://foo@bar.com/123" }, []);
+        var mockReporter = new Mock<ICrashReporter>();
+        mockReporter.Setup(x => x.LoadAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.FromResult<Envelope?>(envelope));
+        var mockWindow = new Mock<IWindowService>();
+
+        // Act
+        _ = new MainViewModel(mockReporter.Object, mockWindow.Object);
+
+        // Assert
+        mockWindow.Verify(x => x.SetClosable(It.IsAny<bool>()), Times.Never);
+    }
+
+    [Test]
+    public async Task MainViewModel_Error_AllowsClosing()
+    {
+        // Arrange
+        var mockReporter = new Mock<ICrashReporter>();
+        mockReporter.Setup(x => x.LoadAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Exception("test"));
+        var mockWindow = new Mock<IWindowService>();
+
+        // Act
+        _ = new MainViewModel(mockReporter.Object, mockWindow.Object);
+        await Task.Yield();
+
+        // Assert
+        mockWindow.Verify(x => x.SetClosable(true), Times.Once);
+    }
 }
 
 internal class FakeWindowService : IWindowService
