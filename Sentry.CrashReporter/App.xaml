@@ -37,7 +37,6 @@
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
-            <SolidColorBrush x:Key="SystemAccentColorBrush" Color="{ThemeResource SystemAccentColor}" />
             <SolidColorBrush x:Key="AccentButtonForeground" Color="{ThemeResource AccentButtonForegroundColor}" />
             <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="{ThemeResource AccentButtonForegroundColor}" />
             <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="{ThemeResource AccentButtonForegroundColor}" Opacity="0.9" />
