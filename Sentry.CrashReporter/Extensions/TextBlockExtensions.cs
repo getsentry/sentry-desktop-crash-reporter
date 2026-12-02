@@ -6,7 +6,7 @@ public static class TextBlockExtensions
     {
         return textBlock
             .IsTextSelectionEnabled(enabled)
-            .SelectionHighlightColor(ThemeResource.Get<SolidColorBrush>("SystemAccentColorBrush"));
+            .SelectionHighlightColor(ThemeResource.Get<SolidColorBrush>("SelectedTextBackgroundColorBrush"));
     }
 
     public static TextBlock WithSourceCodePro(this TextBlock textBlock)

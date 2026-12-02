@@ -105,6 +105,22 @@ public class AppConfigTests
     }
 
     [TestMethod]
+    public void Apply_LightAccentColor_DarkensSelectedTextBackground()
+    {
+        var config = new AppConfig { Accent = "#88C0D0" };
+        var resources = new ResourceDictionary();
+
+        config.Apply(resources);
+
+        foreach (var theme in new[] { "Light", "Dark" })
+        {
+            var selection = GetThemeColor(resources, theme, "SelectedTextBackgroundColor");
+            Assert.AreNotEqual(ColorExtensions.ParseHex("#88C0D0"), selection);
+            Assert.AreEqual(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF), ColorExtensions.ContrastForeground(selection));
+        }
+    }
+
+    [TestMethod]
     public void Apply_AccentButtonForeground_SetsForegroundForBothThemes()
     {
         var config = new AppConfig { SystemAccentColor = "#40FF0000", AccentButtonForeground = "#123456" };

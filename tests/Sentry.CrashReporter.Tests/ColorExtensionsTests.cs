@@ -261,4 +261,26 @@ public class ColorExtensionsTests
 
         Assert.That(result, Is.EqualTo(Color.FromArgb(0xFF, 0x33, 0x33, 0x33)));
     }
+
+    [Test]
+    public void DarkenForWhiteText_DarkColor_ReturnsOriginal()
+    {
+        var color = ColorExtensions.ParseHex("#000080");
+
+        var result = ColorExtensions.DarkenForWhiteText(color);
+
+        Assert.That(result, Is.EqualTo(color));
+    }
+
+    [Test]
+    public void DarkenForWhiteText_LightColor_ContrastsWithWhite()
+    {
+        var color = ColorExtensions.ParseHex("#88C0D0");
+
+        var result = ColorExtensions.DarkenForWhiteText(color);
+
+        Assert.That(result, Is.Not.EqualTo(color));
+        Assert.That(ColorExtensions.ContrastForeground(result), Is.EqualTo(Colors.White));
+        Assert.That(ColorExtensions.ContrastForeground(ColorExtensions.Lighten(result, 0.01f)), Is.EqualTo(Colors.Black));
+    }
 }

@@ -147,6 +147,9 @@ public record AppConfig
             var fill = themeKey == "Dark" ? light2 : dark1;
             var fg = ColorExtensions.TryParseHex(AccentButtonForeground);
             ApplyThemeColor(resources, "AccentButtonForegroundColor", fg ?? ColorExtensions.ContrastForeground(ColorExtensions.Composite(fill, background ?? defaultBackground)), themeKey);
+
+            // Uno draws selected text in white, so darken the accent behind it until white contrasts
+            ApplyThemeColor(resources, "SelectedTextBackgroundColor", ColorExtensions.DarkenForWhiteText(ColorExtensions.Composite(accent, background ?? defaultBackground)), themeKey);
         }
     }
 

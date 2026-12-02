@@ -20,6 +20,7 @@
                     <Color x:Key="SystemAccentColorDark2">#5A3FCC</Color>
                     <Color x:Key="SystemAccentColorDark3">#3F2B99</Color>
                     <Color x:Key="AccentButtonForegroundColor">#FFFFFF</Color>
+                    <Color x:Key="SelectedTextBackgroundColor">#8866FF</Color>
                     <Color x:Key="BackgroundColor">#FFFFFF</Color>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
@@ -31,6 +32,7 @@
                     <Color x:Key="SystemAccentColorDark2">#5A3FCC</Color>
                     <Color x:Key="SystemAccentColorDark3">#3F2B99</Color>
                     <Color x:Key="AccentButtonForegroundColor">#FFFFFF</Color>
+                    <Color x:Key="SelectedTextBackgroundColor">#8866FF</Color>
                     <Color x:Key="BackgroundColor">#000000</Color>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
@@ -40,7 +42,9 @@
             <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="{ThemeResource AccentButtonForegroundColor}" />
             <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="{ThemeResource AccentButtonForegroundColor}" Opacity="0.9" />
             <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="{ThemeResource AccentButtonForegroundColor}" Opacity="0.75" />
+            <SolidColorBrush x:Key="AccentFillColorSelectedTextBackgroundBrush" Color="{ThemeResource SelectedTextBackgroundColor}" />
             <SolidColorBrush x:Key="BackgroundColorBrush" Color="{ThemeResource BackgroundColor}" />
+            <SolidColorBrush x:Key="SelectedTextBackgroundColorBrush" Color="{ThemeResource SelectedTextBackgroundColor}" />
             <SolidColorBrush x:Key="DataGridLinesBrush" Color="{ThemeResource SurfaceStrokeColorDefault}" />
 
             <x:String x:Key="WindowTitle">Sentry Crash Reporter</x:String>

@@ -46,7 +46,7 @@ All color resources are defined in `App.xaml` inside the `<ResourceDictionary>`.
 ### Accent color
 
 The primary brand color used for buttons and highlights, defined in both the
-`Light` and `Dark` theme dictionaries (`App.xaml:15-21` and `App.xaml:26-32`):
+`Light` and `Dark` theme dictionaries (`App.xaml:15-21` and `App.xaml:27-33`):
 
 ```xml
 <Color x:Key="SystemAccentColor">#8866FF</Color>
@@ -63,7 +63,7 @@ accordingly.
 
 ### Accent button foreground
 
-The text color on accent-colored buttons for each theme (`App.xaml:13-36`):
+The text color on accent-colored buttons for each theme (`App.xaml:13-38`):
 
 ```xml
 <ResourceDictionary.ThemeDictionaries>
@@ -78,9 +78,27 @@ The text color on accent-colored buttons for each theme (`App.xaml:13-36`):
 </ResourceDictionary.ThemeDictionaries>
 ```
 
+### Selected text background
+
+The highlight behind selected text for each theme (`App.xaml:13-38`). Selected
+text is always drawn in white, so keep the highlight dark enough for white text:
+
+```xml
+<ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+        ...
+        <Color x:Key="SelectedTextBackgroundColor">#8866FF</Color>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+        ...
+        <Color x:Key="SelectedTextBackgroundColor">#8866FF</Color>
+    </ResourceDictionary>
+</ResourceDictionary.ThemeDictionaries>
+```
+
 ### Background color
 
-The background color of the window content for each theme (`App.xaml:13-36`):
+The background color of the window content for each theme (`App.xaml:13-38`):
 
 ```xml
 <ResourceDictionary.ThemeDictionaries>
