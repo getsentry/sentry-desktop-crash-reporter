@@ -100,11 +100,18 @@ public partial class MainViewModel : ReactiveObject, ILoadable
                     Envelope = value;
                     Error = null;
                     IsExecuting = false;
+                    // Can't submit without a DSN, allow closing
+                    if (string.IsNullOrWhiteSpace(value?.TryGetDsn()))
+                    {
+                        windowService.SetClosable(true);
+                    }
                 },
                 onError: ex =>
                 {
                     Error = ex;
                     IsExecuting = false;
+                    // Can't submit, allow closing
+                    windowService.SetClosable(true);
                 });
     }
 
