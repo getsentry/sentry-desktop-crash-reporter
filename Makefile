@@ -18,20 +18,24 @@ FIXTURE ?=
 
 RUNTIME_TEST_OUTPUT := tests/Sentry.CrashReporter.RuntimeTests/TestResults
 RUNTIME_TEST_HOST_DLL = tests/Sentry.CrashReporter.RuntimeTests.Host/bin/$(or $(CONFIG),Debug)/net10.0-desktop/Sentry.CrashReporter.RuntimeTests.Host.dll
+CUSTOM_DIR := .github/screenshots/custom
+CUSTOM_BIN = Sentry.CrashReporter/bin/$(or $(CONFIG),Release)/$(FRAMEWORK)
+CUSTOM_ENVELOPE = $(or $(firstword $(ARGS)),tests/data/inproc.envelope)
 
-ifneq ($(filter run test,$(firstword $(MAKECMDGOALS))),)
+ifneq ($(filter run custom test,$(firstword $(MAKECMDGOALS))),)
 ARGS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
 .PHONY: $(ARGS)
 $(ARGS):
 	@:
 endif
 
-.PHONY: help restore build run publish test test-runtime test-ui test-golden update-goldens
+.PHONY: help restore build run custom publish test test-runtime test-ui test-golden update-goldens
 
 help:
 	@printf "Targets:\n"
 	@printf "  make build          Build the desktop app ($(or $(CONFIG),Debug), $(FRAMEWORK))\n"
 	@printf "  make run            Run the desktop app ($(or $(CONFIG),Debug), $(FRAMEWORK))\n"
+	@printf "  make custom         Run the desktop app with the customization screenshot config ($(or $(CONFIG),Release), $(FRAMEWORK))\n"
 	@printf "  make publish        Publish the desktop app ($(or $(CONFIG),Release), $(FRAMEWORK), $(RID))\n"
 	@printf "  make test           Run unit tests ($(or $(CONFIG),Debug))\n"
 	@printf "  make test-runtime   Build and run Uno runtime tests under xvfb ($(or $(CONFIG),Debug))\n"
@@ -48,6 +52,7 @@ help:
 	@printf "\n"
 	@printf "Common overrides:\n"
 	@printf "  make run -- path/to/file.envelope\n"
+	@printf "  make custom -- path/to/file.envelope\n"
 	@printf "  make test -- --filter FullyQualifiedName~Submit\n"
 	@printf "  make publish RID=osx-arm64\n"
 	@printf "  make publish RID=win-x64 OUTPUT=build\n"
@@ -66,6 +71,13 @@ build:
 
 run:
 	$(DOTNET) run --project $(PROJECT) -c $(or $(CONFIG),Debug) -f $(FRAMEWORK) -- $(or $(ARGS),tests/data/inproc.envelope)
+
+custom:
+	$(DOTNET) build -c $(or $(CONFIG),Release) -f $(FRAMEWORK) $(PROJECT)
+	mkdir -p $(CUSTOM_BIN)/custom
+	cp -R $(CUSTOM_DIR)/branding $(CUSTOM_BIN)/
+	cp $(CUSTOM_DIR)/appsettings.json $(CUSTOM_ENVELOPE) $(CUSTOM_BIN)/custom/
+	$(DOTNET) run --no-build --project $(PROJECT) -c $(or $(CONFIG),Release) -f $(FRAMEWORK) -- $(CUSTOM_BIN)/custom/$(notdir $(CUSTOM_ENVELOPE))
 
 publish:
 	$(DOTNET) publish -c $(or $(CONFIG),Release) -f $(FRAMEWORK) -r $(RID) $(PROJECT) $(if $(OUTPUT),-o $(OUTPUT))
