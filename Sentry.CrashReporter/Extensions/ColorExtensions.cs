@@ -70,6 +70,19 @@ public static class ColorExtensions
         return luminance > 0.179 ? Colors.Black : Colors.White;
     }
 
+    public static Color DarkenForWhiteText(Color background)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            var color = Darken(background, i / 100f);
+            if (ContrastForeground(color) == Colors.White)
+            {
+                return color;
+            }
+        }
+        return Darken(background, 1f);
+    }
+
     // https://en.wikipedia.org/wiki/Relative_luminance
     private static double RelativeLuminance(Color color)
     {

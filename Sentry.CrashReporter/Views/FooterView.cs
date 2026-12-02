@@ -132,7 +132,7 @@ public sealed class FooterView : ReactiveUserControl<FooterViewModel>
     {
         return new TextBlock()
             .TextWrapping(TextWrapping.Wrap)
-            .IsTextSelectionEnabled(true)
+            .WithTextSelection()
             .Text(x => x.Binding(() => vm.EventId));
     }
 

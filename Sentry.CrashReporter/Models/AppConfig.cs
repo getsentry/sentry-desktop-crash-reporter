@@ -19,6 +19,9 @@ public record AppConfig
     public string? HeaderDescription { get; init; }
     public string? CancelButton { get; init; }
     public string? SubmitButton { get; init; }
+    public string? Accent { get; init; }
+    public string? AccentLight { get; init; }
+    public string? AccentDark { get; init; }
     public string? SystemAccentColor { get; init; }
     public string? SystemAccentColorLight1 { get; init; }
     public string? SystemAccentColorLight2 { get; init; }
@@ -27,13 +30,19 @@ public record AppConfig
     public string? SystemAccentColorDark2 { get; init; }
     public string? SystemAccentColorDark3 { get; init; }
     public string? AccentButtonForeground { get; init; }
+    public string? Background { get; init; }
+    public string? BackgroundLight { get; init; }
+    public string? BackgroundDark { get; init; }
     public bool? WindowClosable { get; init; }
+    public string? Logo { get; init; }
     public string? LogoLight { get; init; }
     public string? LogoDark { get; init; }
     public string? AppIcon { get; init; }
     [JsonConverter(typeof(JsonStringEnumConverter<CacheKeep>))]
     public CacheKeep? CacheKeep { get; init; }
     public string[]? Views { get; init; }
+    [JsonConverter(typeof(JsonStringEnumConverter<AppTheme>))]
+    public AppTheme? Theme { get; init; }
 
     private const string FileName = "appsettings.json";
 
@@ -70,22 +79,8 @@ public record AppConfig
 
     public void Apply(ResourceDictionary resources)
     {
-        if (ColorExtensions.TryParseHex(SystemAccentColor) is { } accent)
-        {
-            resources["SystemAccentColor"] = accent;
-            resources["SystemAccentColorLight1"] = ColorExtensions.TryParseHex(SystemAccentColorLight1) ?? ColorExtensions.Lighten(accent, 0.10f);
-            resources["SystemAccentColorLight2"] = ColorExtensions.TryParseHex(SystemAccentColorLight2) ?? ColorExtensions.Lighten(accent, 0.20f);
-            resources["SystemAccentColorLight3"] = ColorExtensions.TryParseHex(SystemAccentColorLight3) ?? ColorExtensions.Lighten(accent, 0.30f);
-            resources["SystemAccentColorDark1"] = ColorExtensions.TryParseHex(SystemAccentColorDark1) ?? ColorExtensions.Darken(accent, 0.10f);
-            resources["SystemAccentColorDark2"] = ColorExtensions.TryParseHex(SystemAccentColorDark2) ?? ColorExtensions.Darken(accent, 0.20f);
-            resources["SystemAccentColorDark3"] = ColorExtensions.TryParseHex(SystemAccentColorDark3) ?? ColorExtensions.Darken(accent, 0.35f);
-            resources["SystemAccentColorBrush"] = new SolidColorBrush(accent);
-
-            // contrast against the accent as rendered over each theme's page background
-            var fg = ColorExtensions.TryParseHex(AccentButtonForeground);
-            ApplyAccentButtonForeground(resources, fg ?? ColorExtensions.ContrastForeground(ColorExtensions.Composite(accent, Colors.White)), "Light");
-            ApplyAccentButtonForeground(resources, fg ?? ColorExtensions.ContrastForeground(ColorExtensions.Composite(accent, Colors.Black)), "Dark");
-        }
+        ApplyTheme(resources, "Light", AccentLight, BackgroundLight, Colors.White);
+        ApplyTheme(resources, "Dark", AccentDark, BackgroundDark, Colors.Black);
 
         if (WindowTitle is not null)
         {
@@ -117,19 +112,57 @@ public record AppConfig
             resources["WindowClosable"] = WindowClosable;
         }
 
-        ApplyLogoOverride(resources, LogoLight, "Light");
-        ApplyLogoOverride(resources, LogoDark, "Dark");
+        ApplyLogoOverride(resources, string.IsNullOrEmpty(LogoLight) ? Logo : LogoLight, "Light");
+        ApplyLogoOverride(resources, string.IsNullOrEmpty(LogoDark) ? Logo : LogoDark, "Dark");
     }
 
     public string? GetAppIconPath() =>
         string.IsNullOrEmpty(AppIcon) ? null : ResolvePath(AppIcon);
+
+    public ApplicationTheme? GetRequestedTheme() => Theme switch
+    {
+        AppTheme.Light => ApplicationTheme.Light,
+        AppTheme.Dark => ApplicationTheme.Dark,
+        _ => null
+    };
 
     private static string ResolvePath(string path) =>
         Path.IsPathRooted(path)
             ? path
             : Path.Combine(AppContext.BaseDirectory, path);
 
-    private static void ApplyAccentButtonForeground(ResourceDictionary resources, Color fg, string themeKey)
+    private void ApplyTheme(ResourceDictionary resources, string themeKey, string? accentOverride, string? backgroundOverride, Color defaultBackground)
+    {
+        var background = ColorExtensions.TryParseHex(backgroundOverride) ?? ColorExtensions.TryParseHex(Background);
+        if (background is { } bg)
+        {
+            ApplyThemeColor(resources, "BackgroundColor", bg, themeKey);
+        }
+
+        if ((ColorExtensions.TryParseHex(accentOverride) ?? ColorExtensions.TryParseHex(Accent) ?? ColorExtensions.TryParseHex(SystemAccentColor)) is { } accent)
+        {
+            var light2 = ColorExtensions.TryParseHex(SystemAccentColorLight2) ?? ColorExtensions.Lighten(accent, 0.20f);
+            var dark1 = ColorExtensions.TryParseHex(SystemAccentColorDark1) ?? ColorExtensions.Darken(accent, 0.10f);
+            ApplyThemeColor(resources, "SystemAccentColor", accent, themeKey);
+            ApplyThemeColor(resources, "SystemAccentColorLight1", ColorExtensions.TryParseHex(SystemAccentColorLight1) ?? ColorExtensions.Lighten(accent, 0.10f), themeKey);
+            ApplyThemeColor(resources, "SystemAccentColorLight2", light2, themeKey);
+            ApplyThemeColor(resources, "SystemAccentColorLight3", ColorExtensions.TryParseHex(SystemAccentColorLight3) ?? ColorExtensions.Lighten(accent, 0.30f), themeKey);
+            ApplyThemeColor(resources, "SystemAccentColorDark1", dark1, themeKey);
+            ApplyThemeColor(resources, "SystemAccentColorDark2", ColorExtensions.TryParseHex(SystemAccentColorDark2) ?? ColorExtensions.Darken(accent, 0.20f), themeKey);
+            ApplyThemeColor(resources, "SystemAccentColorDark3", ColorExtensions.TryParseHex(SystemAccentColorDark3) ?? ColorExtensions.Darken(accent, 0.35f), themeKey);
+
+            // Fluent fills accent buttons with Dark1 in light theme and Light2 in dark theme,
+            // so contrast against that fill as rendered over the theme's page background
+            var fill = themeKey == "Dark" ? light2 : dark1;
+            var fg = ColorExtensions.TryParseHex(AccentButtonForeground);
+            ApplyThemeColor(resources, "AccentButtonForegroundColor", fg ?? ColorExtensions.ContrastForeground(ColorExtensions.Composite(fill, background ?? defaultBackground)), themeKey);
+
+            // Uno draws selected text in white, so darken the accent behind it until white contrasts
+            ApplyThemeColor(resources, "SelectedTextBackgroundColor", ColorExtensions.DarkenForWhiteText(ColorExtensions.Composite(accent, background ?? defaultBackground)), themeKey);
+        }
+    }
+
+    private static void ApplyThemeColor(ResourceDictionary resources, string key, Color color, string themeKey)
     {
         if (!resources.ThemeDictionaries.TryGetValue(themeKey, out var themeObj) ||
             themeObj is not ResourceDictionary themeDict)
@@ -138,7 +171,7 @@ public record AppConfig
             resources.ThemeDictionaries[themeKey] = themeDict;
         }
 
-        themeDict["AccentButtonForegroundColor"] = fg;
+        themeDict[key] = color;
     }
 
     private static void ApplyLogoOverride(ResourceDictionary resources, string? logoPath, string themeKey)

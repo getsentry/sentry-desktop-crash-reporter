@@ -176,6 +176,23 @@ public class AppConfigTests
     }
 
     [Test]
+    public void Load_Theme_ReturnsValue()
+    {
+        var dir = WriteConfig("""
+        {
+          "AppConfig": {
+            "Theme": "Dark"
+          }
+        }
+        """);
+
+        var result = AppConfig.Load(dir);
+
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.Theme, Is.EqualTo(AppTheme.Dark));
+    }
+
+    [Test]
     public void Load_Views_ReturnsValue()
     {
         var dir = WriteConfig("""
@@ -207,6 +224,35 @@ public class AppConfigTests
 
         Assert.That(result, Is.Not.Null);
         Assert.That(result!.AppIcon, Is.EqualTo("icon.png"));
+    }
+
+    [Test]
+    public void Load_ThemeVariants_ReturnsValues()
+    {
+        var dir = WriteConfig("""
+        {
+          "AppConfig": {
+            "Accent": "#111111",
+            "AccentLight": "#222222",
+            "AccentDark": "#333333",
+            "Background": "#444444",
+            "BackgroundLight": "#555555",
+            "BackgroundDark": "#666666",
+            "Logo": "logo.png"
+          }
+        }
+        """);
+
+        var result = AppConfig.Load(dir);
+
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.Accent, Is.EqualTo("#111111"));
+        Assert.That(result.AccentLight, Is.EqualTo("#222222"));
+        Assert.That(result.AccentDark, Is.EqualTo("#333333"));
+        Assert.That(result.Background, Is.EqualTo("#444444"));
+        Assert.That(result.BackgroundLight, Is.EqualTo("#555555"));
+        Assert.That(result.BackgroundDark, Is.EqualTo("#666666"));
+        Assert.That(result.Logo, Is.EqualTo("logo.png"));
     }
 
     [Test]
@@ -320,5 +366,16 @@ public class AppConfigTests
         var config = new AppConfig { AppIcon = "branding/icon.png" };
 
         Assert.That(config.GetAppIconPath(), Is.EqualTo(Path.Combine(AppContext.BaseDirectory, "branding/icon.png")));
+    }
+
+    [TestCase(null, null)]
+    [TestCase(AppTheme.System, null)]
+    [TestCase(AppTheme.Light, ApplicationTheme.Light)]
+    [TestCase(AppTheme.Dark, ApplicationTheme.Dark)]
+    public void GetRequestedTheme_PinsOnlyLightAndDark(AppTheme? theme, ApplicationTheme? expected)
+    {
+        var config = new AppConfig { Theme = theme };
+
+        Assert.That(config.GetRequestedTheme(), Is.EqualTo(expected));
     }
 }

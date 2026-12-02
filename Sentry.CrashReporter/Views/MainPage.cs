@@ -132,7 +132,7 @@ public sealed class MainPage : Page
 
         this.DataContext<MainViewModel>((view, vm) => view
             .NavigationCacheMode(NavigationCacheMode.Required)
-            .Background(ThemeResource.Get<Brush>("ApplicationPageBackgroundThemeBrush"))
+            .Background(ThemeResource.Get<Brush>("BackgroundColorBrush"))
             .Content(new Grid()
                 .Children(new ContentControl()
                         .IsHitTestVisible(false)
