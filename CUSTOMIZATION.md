@@ -193,7 +193,7 @@ each theme.
 | `AppIcon` | Path to a custom app icon image, shown in the window title bar and taskbar (relative to the binary or absolute). PNG and ICO are supported. Use a square image; other aspect ratios are stretched to fit. Currently takes effect on Windows only. |
 | `Logo`<br>`LogoLight`<br>`LogoDark` | Path to a custom logo image (relative to the binary or absolute). `Logo` applies to both themes, and `LogoLight` and `LogoDark` override it for the light and dark theme. |
 | `Accent`<br>`AccentLight`<br>`AccentDark` | Primary brand color (`#RRGGBB` or `#AARRGGBB`). `Accent` applies to both themes, and `AccentLight` and `AccentDark` override it for the light and dark theme. `SystemAccentColor` is a legacy name for `Accent`. |
-| `Background`<br>`BackgroundLight`<br>`BackgroundDark` | Page background color (`#RRGGBB`). `Background` applies to both themes, and `BackgroundLight` and `BackgroundDark` override it for the light and dark theme. |
+| `Background`<br>`BackgroundLight`<br>`BackgroundDark` | Page background color (`#RRGGBB`). `Background` applies to both themes, and `BackgroundLight` and `BackgroundDark` override it for the light and dark theme. Text colors follow the theme, so keep the light background light and the dark background dark. |
 
 ### Derived colors
 
