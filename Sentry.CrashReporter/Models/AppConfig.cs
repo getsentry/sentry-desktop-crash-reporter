@@ -41,6 +41,8 @@ public record AppConfig
     [JsonConverter(typeof(JsonStringEnumConverter<CacheKeep>))]
     public CacheKeep? CacheKeep { get; init; }
     public string[]? Views { get; init; }
+    [JsonConverter(typeof(JsonStringEnumConverter<ApplicationTheme>))]
+    public ApplicationTheme? Theme { get; init; }
 
     private const string FileName = "appsettings.json";
 

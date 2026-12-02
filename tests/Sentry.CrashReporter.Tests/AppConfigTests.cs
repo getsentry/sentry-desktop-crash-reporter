@@ -176,6 +176,23 @@ public class AppConfigTests
     }
 
     [Test]
+    public void Load_Theme_ReturnsValue()
+    {
+        var dir = WriteConfig("""
+        {
+          "AppConfig": {
+            "Theme": "Dark"
+          }
+        }
+        """);
+
+        var result = AppConfig.Load(dir);
+
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.Theme, Is.EqualTo(ApplicationTheme.Dark));
+    }
+
+    [Test]
     public void Load_Views_ReturnsValue()
     {
         var dir = WriteConfig("""
