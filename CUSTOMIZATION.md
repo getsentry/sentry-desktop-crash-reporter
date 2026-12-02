@@ -161,14 +161,22 @@ settings into the sentry-native database directory.
     "WindowTitle": "My Crash Reporter",
     "WindowClosable": false,
     "HeaderText": "Something Went Wrong",
+    "HeaderDescription": "Sorry about that! Tell us what you were doing and we'll look into it.",
+    "SubmitButton": "Send Report",
     "CacheKeep": "Always",
-    "LogoLight": "branding/logo-light.png",
-    "LogoDark": "branding/logo-dark.png",
     "AppIcon": "branding/icon.png",
-    "Accent": "#4CAF50"
+    "LogoLight": "branding/logo-light.png",
+    "AccentLight": "#5E81AC",
+    "BackgroundLight": "#ECEFF4",
+    "LogoDark": "branding/logo-dark.png",
+    "AccentDark": "#88C0D0",
+    "BackgroundDark": "#2E3440"
   }
 }
 ```
+
+The colors come from the Nord palette, with its own accent and background for
+each theme.
 
 ### Supported keys
 
