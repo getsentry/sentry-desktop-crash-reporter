@@ -10,8 +10,6 @@ using JsonGridData = IList<KeyValuePair<string, JsonNode>>;
 
 public sealed class JsonGrid : DataGrid
 {
-    private static readonly JsonToStringConverter JsonToString = new ();
-
     public static readonly DependencyProperty CategoryProperty = DependencyProperty.Register(
         nameof(Category), typeof(string), typeof(JsonGrid), new PropertyMetadata("properties"));
 
@@ -36,6 +34,15 @@ public sealed class JsonGrid : DataGrid
         {
             grid.ItemsSource = e.NewValue as JsonGridData;
         }
+    }
+
+    public static readonly DependencyProperty SizeKeysProperty = DependencyProperty.Register(
+        nameof(SizeKeys), typeof(IEnumerable<string>), typeof(JsonGrid), new PropertyMetadata(null));
+
+    public IEnumerable<string>? SizeKeys
+    {
+        get => (IEnumerable<string>?)GetValue(SizeKeysProperty);
+        set => SetValue(SizeKeysProperty, value);
     }
 
     public JsonGrid()
@@ -70,8 +77,19 @@ public sealed class JsonGrid : DataGrid
                     .WithSourceCodePro()
                     .Margin(new Thickness(8, 0))
                     .VerticalAlignment(VerticalAlignment.Center)
-                    .Text(x => x.Binding("Value").Converter(JsonToString)))
+                    .Text(x => x.Binding<JsonGridItem>().Convert(FormatValue)))
         });
+    }
+
+    private string FormatValue(JsonGridItem item)
+    {
+        if (SizeKeys?.Contains(item.Key) == true &&
+            item.Value is JsonValue value && value.TryGetValue<long>(out var size))
+        {
+            return FileSizeConverter.Format(size);
+        }
+
+        return item.Value?.ToString() ?? string.Empty;
     }
 
     private void TryAutoBind()

@@ -25,6 +25,19 @@ public sealed class MainPage : Page
         NotEmptyValue = Visibility.Collapsed
     };
 
+    // https://develop.sentry.dev/sdk/foundations/envelopes/event-payloads/contexts/
+    private static readonly string[] ContextSizeKeys =
+    [
+        "device.memory_size",
+        "device.free_memory",
+        "device.usable_memory",
+        "device.storage_size",
+        "device.free_storage",
+        "device.external_storage_size",
+        "device.external_free_storage",
+        "app.app_memory"
+    ];
+
     internal record ViewItem(
         string Title,
         string Icon,
@@ -62,7 +75,7 @@ public sealed class MainPage : Page
             Region: "contexts",
             Visibility: (vm, x) => x.Binding(() => vm.Contexts).Converter(ToVisibility),
             IsAvailable: vm => vm.Contexts is { Count: > 0 },
-            Builder: vm => new JsonGrid().Category("contexts").Data(x => x.Binding(() => vm.Contexts))
+            Builder: vm => new JsonGrid().Category("contexts").SizeKeys(ContextSizeKeys).Data(x => x.Binding(() => vm.Contexts))
         ),
         new(
             Title: "Additional Data",

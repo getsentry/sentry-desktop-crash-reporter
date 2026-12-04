@@ -1,8 +1,8 @@
 using CommunityToolkit.Mvvm.Input;
 using Sentry.CrashReporter.Controls;
+using Sentry.CrashReporter.Converters;
 using Sentry.CrashReporter.Extensions;
 using Sentry.CrashReporter.ViewModels;
-using CommunityConverters = CommunityToolkit.Common.Converters;
 
 namespace Sentry.CrashReporter.Views;
 
@@ -193,14 +193,5 @@ internal class AttachmentGrid : DataGrid
             }
         };
         return accelerator;
-    }
-
-    private sealed class FileSizeConverter : IValueConverter
-    {
-        public object Convert(object value, Type targetType, object parameter, string language)
-            => value is int length ? CommunityConverters.ToFileSizeString(length) : string.Empty;
-
-        public object ConvertBack(object value, Type targetType, object parameter, string language)
-            => throw new NotSupportedException();
     }
 }
