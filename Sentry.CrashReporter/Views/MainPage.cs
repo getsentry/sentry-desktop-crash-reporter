@@ -109,7 +109,8 @@ public sealed class MainPage : Page
             Icon: FA.Paperclip,
             ToolTip: "Attachments",
             Region: "attachments",
-            Visibility: (vm, x) => x.Binding(() => vm.Attachments).Converter(ToVisibility),
+            // Visible without attachments, so that attachments can be added
+            Visibility: (_, x) => x.Binding(() => Visibility.Visible),
             IsAvailable: vm => vm.Attachments is { Count: > 0 },
             Builder: vm => new AttachmentView().Envelope(x => x.Binding(() => vm.Envelope))
         ),
