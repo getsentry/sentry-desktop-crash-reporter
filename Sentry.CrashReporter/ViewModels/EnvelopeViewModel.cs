@@ -24,7 +24,16 @@ public partial class EnvelopeViewModel : ReactiveObject
             .Select(Path.GetFileName)
             .ToProperty(this, x => x.FileName);
 
-        _formattedHelper = this.WhenAnyValue(x => x.Envelope, e => e?.Format())
+        var envelopes = this.WhenAnyValue(x => x.Envelope)
+            .Select(env => env is null
+                ? Observable.Return<Envelope?>(null)
+                : Observable.FromEventPattern(
+                        h => env.ItemsChanged += h,
+                        h => env.ItemsChanged -= h)
+                    .Select(_ => (Envelope?)env)
+                    .StartWith(env));
+        _formattedHelper = Observable.Switch(envelopes)
+            .Select(env => env?.Format())
             .ToProperty(this, x => x.Formatted);
 
         _canLaunch = this.WhenAnyValue(x => x.FilePath,

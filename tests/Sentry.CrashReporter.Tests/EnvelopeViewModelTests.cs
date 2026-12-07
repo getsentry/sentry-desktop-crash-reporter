@@ -73,5 +73,22 @@ public class EnvelopeViewModelTests
         Assert.That(canLaunch, Is.EqualTo(expectedCanLaunch));
     }
 
+    [Test]
+    public void Formatted_UpdatesOnAddItem()
+    {
+        // Arrange
+        var envelope = new Envelope(new JsonObject(), []);
+        var viewModel = new EnvelopeViewModel
+        {
+            Envelope = envelope
+        };
+
+        // Act
+        envelope.AddItem(EnvelopeItem.CreateAttachment("a.bin", [0x01]));
+
+        // Assert
+        Assert.That(viewModel.Formatted?.Items.Single().Header, Does.Contain("a.bin"));
+    }
+
     // TODO: Launch()
 }
