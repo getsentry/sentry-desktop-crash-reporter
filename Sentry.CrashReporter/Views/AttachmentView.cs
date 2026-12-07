@@ -38,6 +38,14 @@ public class AttachmentView : ReactiveUserControl<AttachmentViewModel>
                 .Content(new Grid()
                     .Children(
                         _grid.Data(x => x.Binding(() => vm.Attachments)),
+                        new PlaceholderView()
+                            .Icon(FA.Paperclip)
+                            .Title("No attachments")
+                            .Subtitle("Add logs, screenshots, or other files to the report.")
+                            .ActionButtonContent("Add attachment")
+                            .ActionButtonCommand(x => x.Binding(() => vm.AddCommand))
+                            .Visibility(x => x.Binding(() => vm.Attachments)
+                                .Convert(a => a is { Count: 0 } ? Visibility.Visible : Visibility.Collapsed)),
                         new Button()
                             .Name("addButton")
                             .Content(new FontAwesomeIcon(FA.Plus).FontSize(12))
