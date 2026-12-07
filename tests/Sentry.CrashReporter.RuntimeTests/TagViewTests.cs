@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.WinUI.UI.Controls;
 
 namespace Sentry.CrashReporter.RuntimeTests;
 
@@ -141,6 +142,29 @@ public class TagViewTests : RuntimeTestBase
         Assert.IsTrue(grid.KeyboardAccelerators.All(a => !a.IsEnabled));
         view.Visibility = Visibility.Visible;
         Assert.IsTrue(grid.KeyboardAccelerators.All(a => a.IsEnabled));
+    }
+
+    [TestMethod]
+    public async Task TagView_Placeholder_HidesWhileAddingTag()
+    {
+        // Arrange
+        var tags = new JsonObject();
+        var view = new TagView().Tags(tags!);
+        await LoadTestContent(view);
+        var placeholder = view.FindFirstDescendant<PlaceholderView>();
+        Assert.IsNotNull(placeholder);
+        Assert.AreEqual(Visibility.Visible, placeholder.Visibility);
+
+        // Act
+        placeholder.ActionButtonCommand!.Execute(null);
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        Assert.IsNotNull(view.FindFirstDescendant<TextBox>());
+        Assert.AreEqual(Visibility.Collapsed, placeholder.Visibility);
+        Assert.IsTrue(view.FindFirstDescendant<JsonGrid>()!.CancelEdit(DataGridEditingUnit.Cell));
+        await UnitTestsUIContentHelper.WaitForIdle();
+        Assert.AreEqual(Visibility.Visible, placeholder.Visibility);
     }
 
     private static async Task<TextBox> AddTag(TagView view)

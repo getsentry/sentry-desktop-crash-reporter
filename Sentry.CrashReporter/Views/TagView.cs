@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text.Json.Nodes;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
@@ -29,6 +30,7 @@ public class TagView : UserControl
     }
 
     private readonly JsonGrid _grid;
+    private readonly PlaceholderView _placeholder;
     private readonly Button _addButton;
 
     public TagView()
@@ -36,6 +38,14 @@ public class TagView : UserControl
         _grid = new JsonGrid { IsReadOnly = false }
             .Category("tags")
             .OnEdited(() => EditedCommand?.Execute(null));
+
+        _placeholder = new PlaceholderView()
+            .Icon(FA.Tags)
+            .Title("No tags")
+            .Subtitle("Add tags to make the report easier to find and filter.")
+            .ActionButtonContent("Add tag")
+            .ActionButtonCommand(new RelayCommand(_grid.AddItem))
+            .Visibility(Visibility.Collapsed);
 
         _addButton = new Button()
             .Name("addButton")
@@ -50,7 +60,7 @@ public class TagView : UserControl
             .ToolTip("Add tag");
 
         this.Content(new Grid()
-            .Children(_grid, _addButton));
+            .Children(_grid, _placeholder, _addButton));
 
         // The grid toggles its accelerators by its own Visibility
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => _grid.Visibility = Visibility);
@@ -62,6 +72,18 @@ public class TagView : UserControl
         {
             view._grid.Data = view.Tags;
             view._addButton.IsEnabled = view.Tags is not null;
+            if (view._grid.ItemsSource is ObservableCollection<JsonGridItem> items)
+            {
+                items.CollectionChanged += (_, _) => view.UpdatePlaceholder();
+            }
+            view.UpdatePlaceholder();
         }
+    }
+
+    private void UpdatePlaceholder()
+    {
+        _placeholder.Visibility = _grid.ItemsSource is ObservableCollection<JsonGridItem> { Count: 0 }
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 }
