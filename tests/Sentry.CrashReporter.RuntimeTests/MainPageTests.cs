@@ -348,4 +348,34 @@ public class MainPageTests : RuntimeTestBase
         Assert.IsNotNull(view);
         Assert.AreEqual(Visibility.Visible, view.Visibility);
     }
+
+    [TestMethod]
+    public async Task MainPage_ContextSizes()
+    {
+        // Arrange
+        var envelope = new Envelope(new JsonObject(), [
+            new EnvelopeItem(new JsonObject { ["type"] = "event" },
+                System.Text.Encoding.UTF8.GetBytes(new JsonObject
+                {
+                    ["contexts"] = new JsonObject
+                    {
+                        ["device"] = new JsonObject { ["memory_size"] = 65588928512 },
+                        ["app"] = new JsonObject { ["app_memory"] = 97480704 }
+                    },
+                }.ToJsonString()))
+        ]);
+        var mockRuntime = MockRuntime(envelope);
+        var viewModel = new MainViewModel(mockRuntime.Reporter.Object)
+        {
+            SelectedIndex = Array.FindIndex(MainPage.Views, v => v.Region == "contexts")
+        };
+
+        // Act
+        var page = new MainPage { DataContext = viewModel };
+        await LoadTestContent(page);
+
+        // Assert
+        Assert.IsNotNull(page.FindFirstDescendant<TextBlock>(tb => tb.Text == "61.1 GiB"));
+        Assert.IsNotNull(page.FindFirstDescendant<TextBlock>(tb => tb.Text == "93.0 MiB"));
+    }
 }

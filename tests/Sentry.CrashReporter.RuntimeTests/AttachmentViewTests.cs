@@ -37,10 +37,10 @@ public class AttachmentViewTests : RuntimeTestBase
         await LoadTestContent(view);
 
         var filenameA = view.FindFirstDescendant<TextBlock>(tb => tb.Text == "a.bin");
-        var sizeA = view.FindFirstDescendant<TextBlock>(tb => tb.Text == "3 bytes");
+        var sizeA = view.FindFirstDescendant<TextBlock>(tb => tb.Text == "3.0 B");
 
         var filenameB = view.FindFirstDescendant<TextBlock>(tb => tb.Text == "b.bin");
-        var sizeB = view.FindFirstDescendant<TextBlock>(tb => tb.Text == "6 bytes");
+        var sizeB = view.FindFirstDescendant<TextBlock>(tb => tb.Text == "6.0 B");
 
         // Assert
         Assert.IsNotNull(filenameA);

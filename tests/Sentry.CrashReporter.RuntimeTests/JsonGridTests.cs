@@ -207,4 +207,36 @@ public class JsonGridTests : RuntimeTestBase
         // Assert
         mockRuntime.Clipboard.Verify(c => c.SetText("testkey\ttestvalue"), Times.Once);
     }
+
+    [TestMethod]
+    public async Task JsonGrid_FormatsSizeKeys()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"size":1536,"other":1536}""")!.AsObject();
+
+        // Act
+        var grid = new JsonGrid().SizeKeys(["size"]).Data(json!);
+        await LoadTestContent(grid);
+
+        // Assert
+        Assert.IsNotNull(grid.FindFirstDescendant<TextBlock>(tb => tb.Text == "1.5 KiB"));
+        Assert.IsNotNull(grid.FindFirstDescendant<TextBlock>(tb => tb.Text == "1536"));
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_GetSelectedText_ReturnsRawSize()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"size":1536}""")!.AsObject();
+
+        // Act
+        var grid = new JsonGrid().SizeKeys(["size"]).Data(json!);
+        await LoadTestContent(grid);
+        grid.SelectedIndex = 0;
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        var selectedText = grid.GetSelectedText();
+        Assert.AreEqual("size\t1536", selectedText);
+    }
 }
