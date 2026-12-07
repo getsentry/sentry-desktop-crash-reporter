@@ -152,4 +152,25 @@ public class AttachmentViewTests : RuntimeTestBase
         Assert.AreEqual(1, envelope.Items.Count);
         Assert.IsNotNull(view.FindFirstDescendant<TextBlock>(tb => tb.Text == "crash.dmp"));
     }
+
+    [TestMethod]
+    public async Task AttachmentView_DisablesKeyboardAcceleratorsWhileCollapsed()
+    {
+        // Arrange
+        var envelope = new Envelope(new JsonObject(), [
+            new EnvelopeItem(new JsonObject { { "type", "attachment" }, { "filename", "note.txt" } }, [0x01])
+        ]);
+        _ = MockRuntime(envelope);
+        var view = new AttachmentView().Envelope(envelope);
+        await LoadTestContent(view);
+        var grid = view.FindFirstDescendant<DataGrid>()!;
+
+        // Act
+        view.Visibility = Visibility.Collapsed;
+
+        // Assert
+        Assert.IsTrue(grid.KeyboardAccelerators.All(a => !a.IsEnabled));
+        view.Visibility = Visibility.Visible;
+        Assert.IsTrue(grid.KeyboardAccelerators.All(a => a.IsEnabled));
+    }
 }
