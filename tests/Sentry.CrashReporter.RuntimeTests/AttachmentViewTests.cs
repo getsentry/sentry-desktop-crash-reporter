@@ -152,4 +152,52 @@ public class AttachmentViewTests : RuntimeTestBase
         Assert.AreEqual(1, envelope.Items.Count);
         Assert.IsNotNull(view.FindFirstDescendant<TextBlock>(tb => tb.Text == "crash.dmp"));
     }
+
+    [TestMethod]
+    public async Task AttachmentView_DisablesKeyboardAcceleratorsWhileCollapsed()
+    {
+        // Arrange
+        var envelope = new Envelope(new JsonObject(), [
+            new EnvelopeItem(new JsonObject { { "type", "attachment" }, { "filename", "note.txt" } }, [0x01])
+        ]);
+        _ = MockRuntime(envelope);
+        var view = new AttachmentView().Envelope(envelope);
+        await LoadTestContent(view);
+        var grid = view.FindFirstDescendant<DataGrid>()!;
+
+        // Act
+        view.Visibility = Visibility.Collapsed;
+
+        // Assert
+        Assert.IsTrue(grid.KeyboardAccelerators.All(a => !a.IsEnabled));
+        view.Visibility = Visibility.Visible;
+        Assert.IsTrue(grid.KeyboardAccelerators.All(a => a.IsEnabled));
+    }
+
+    [TestMethod]
+    public async Task AttachmentView_Placeholder_AddsItems()
+    {
+        // Arrange
+        var envelope = new Envelope(new JsonObject(), Array.Empty<EnvelopeItem>());
+        var mockRuntime = MockRuntime(envelope);
+        mockRuntime.FilePicker.Setup(p => p.PickFilesAsync())
+            .ReturnsAsync(new List<(string Name, byte[] Data)>
+            {
+                ("picked.txt", System.Text.Encoding.UTF8.GetBytes("hello")),
+            });
+        var view = new AttachmentView().Envelope(envelope);
+        await LoadTestContent(view);
+        var placeholder = view.FindFirstDescendant<PlaceholderView>();
+        Assert.IsNotNull(placeholder);
+        Assert.AreEqual(Visibility.Visible, placeholder.Visibility);
+
+        // Act
+        placeholder.ActionButtonCommand!.Execute(null);
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        mockRuntime.FilePicker.Verify(p => p.PickFilesAsync(), Times.Once);
+        Assert.AreEqual(1, envelope.Items.Count);
+        Assert.AreEqual(Visibility.Collapsed, placeholder.Visibility);
+    }
 }

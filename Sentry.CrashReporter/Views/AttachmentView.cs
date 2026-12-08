@@ -17,6 +17,8 @@ public class AttachmentView : ReactiveUserControl<AttachmentViewModel>
         set => SetValue(EnvelopeProperty, value);
     }
 
+    private readonly AttachmentGrid _grid;
+
     public AttachmentView()
     {
         ViewModel = new AttachmentViewModel();
@@ -27,14 +29,23 @@ public class AttachmentView : ReactiveUserControl<AttachmentViewModel>
                 .DisposeWith(d);
         });
 
+        _grid = new AttachmentGrid()
+            .OnLaunch(a => _ = ViewModel?.Launch(a))
+            .OnRemove(a => ViewModel?.Remove(a));
+
         this.Content(new UserControl()
             .DataContext(ViewModel, (view, vm) => view
                 .Content(new Grid()
                     .Children(
-                        new AttachmentGrid()
-                            .Data(x => x.Binding(() => vm.Attachments))
-                            .OnLaunch(a => _ = ViewModel?.Launch(a))
-                            .OnRemove(a => ViewModel?.Remove(a)),
+                        _grid.Data(x => x.Binding(() => vm.Attachments)),
+                        new PlaceholderView()
+                            .Icon(FA.Paperclip)
+                            .Title("No attachments")
+                            .Subtitle("Add logs, screenshots, or other files to the report.")
+                            .ActionButtonContent("Add attachment")
+                            .ActionButtonCommand(x => x.Binding(() => vm.AddCommand))
+                            .Visibility(x => x.Binding(() => vm.Attachments)
+                                .Convert(a => a is { Count: 0 } ? Visibility.Visible : Visibility.Collapsed)),
                         new Button()
                             .Name("addButton")
                             .Content(new FontAwesomeIcon(FA.Plus).FontSize(12))
@@ -45,6 +56,9 @@ public class AttachmentView : ReactiveUserControl<AttachmentViewModel>
                             .Padding(8, 4)
                             .Opacity(0.6)
                             .ToolTip("Add attachment")))));
+
+        // The grid's keyboard accelerators are enabled only while the grid itself is visible
+        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => _grid.Visibility = Visibility);
     }
 }
 
@@ -115,6 +129,14 @@ internal class AttachmentGrid : DataGrid
 
         KeyboardAccelerators.Add(CreateRemoveAccelerator(VirtualKey.Delete));
         KeyboardAccelerators.Add(CreateRemoveAccelerator(VirtualKey.Back));
+
+        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
+        {
+            foreach (var accelerator in KeyboardAccelerators)
+            {
+                accelerator.IsEnabled = Visibility == Visibility.Visible;
+            }
+        });
 
         Columns.Add(new DataGridTemplateColumn
         {
