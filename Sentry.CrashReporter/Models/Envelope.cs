@@ -19,7 +19,7 @@ public record Attachment(string Filename, byte[] Data)
 public sealed class EnvelopeItem(JsonObject header, byte[] payload)
 {
     public JsonObject Header { get; } = header;
-    public byte[] Payload { get; } = payload;
+    public byte[] Payload { get; internal set; } = payload;
 
     public static EnvelopeItem CreateAttachment(string filename, byte[] data)
     {
@@ -157,6 +157,16 @@ public sealed class Envelope
         {
             ItemsChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    public void SetPayload(EnvelopeItem item, byte[] payload)
+    {
+        item.Payload = payload;
+        if (item.Header.ContainsKey("length"))
+        {
+            item.Header["length"] = payload.Length;
+        }
+        ItemsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public string? TryGetDsn()

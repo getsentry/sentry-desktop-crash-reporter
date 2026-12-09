@@ -370,6 +370,43 @@ public class EnvelopeTests
         envelope.TrySplitGpuCrash()!.GpuCrash.TrySplitGpuCrash().Should().BeNull();
     }
 
+    [Test]
+    public void SetPayload_UpdatesLength()
+    {
+        var item = EnvelopeItem.CreateAttachment("log.txt", Encoding.UTF8.GetBytes("hello"));
+        var envelope = new Envelope(new JsonObject(), [item]);
+
+        envelope.SetPayload(item, Encoding.UTF8.GetBytes("hello world"));
+
+        item.Header["length"]!.GetValue<int>().Should().Be(11);
+        item.Payload.Should().BeEquivalentTo(Encoding.UTF8.GetBytes("hello world"));
+    }
+
+    [Test]
+    public void SetPayload_WithoutLength_AddsNoLength()
+    {
+        var item = new EnvelopeItem(new JsonObject { ["type"] = "event" }, Encoding.UTF8.GetBytes("{}"));
+        var envelope = new Envelope(new JsonObject(), [item]);
+
+        envelope.SetPayload(item, Encoding.UTF8.GetBytes("""{"level":"fatal"}"""));
+
+        item.Header.ContainsKey("length").Should().BeFalse();
+        item.Payload.Should().BeEquivalentTo(Encoding.UTF8.GetBytes("""{"level":"fatal"}"""));
+    }
+
+    [Test]
+    public void SetPayload_FiresItemsChanged()
+    {
+        var item = new EnvelopeItem(new JsonObject { ["type"] = "event" }, Encoding.UTF8.GetBytes("{}"));
+        var envelope = new Envelope(new JsonObject(), [item]);
+        var fired = 0;
+        envelope.ItemsChanged += (_, _) => fired++;
+
+        envelope.SetPayload(item, Encoding.UTF8.GetBytes("""{"level":"fatal"}"""));
+
+        fired.Should().Be(1);
+    }
+
     private static Envelope CreateGpuCrashEnvelope(string gpuDumpType, string shaderDebugType)
     {
         var header = new JsonObject

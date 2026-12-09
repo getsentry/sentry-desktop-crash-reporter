@@ -99,6 +99,28 @@ public class MainPageTests : RuntimeTestBase
     }
 
     [TestMethod]
+    public async Task MainPage_Tags_VisibleWithoutTags()
+    {
+        // Arrange
+        var envelope = new Envelope(new JsonObject(), [
+            new EnvelopeItem(new JsonObject { ["type"] = "event" }, System.Text.Encoding.UTF8.GetBytes("{}"))
+        ]);
+        var mockRuntime = MockRuntime(envelope);
+        var viewModel = new MainViewModel(mockRuntime.Reporter.Object);
+
+        // Act
+        var page = new MainPage { DataContext = viewModel };
+        await LoadTestContent(page);
+
+        // Assert
+        var segmented = page.FindFirstDescendant<Segmented>();
+        Assert.IsNotNull(segmented);
+        var item = segmented.Items[Array.FindIndex(MainPage.Views, v => v.Region == "tags")] as SegmentedItem;
+        Assert.IsNotNull(item);
+        Assert.AreEqual(Visibility.Visible, item.Visibility);
+    }
+
+    [TestMethod]
     public async Task MainPage_Contexts()
     {
         // Arrange

@@ -64,9 +64,11 @@ public sealed class MainPage : Page
             Icon: FA.Tags,
             ToolTip: "Tags",
             Region: "tags",
-            Visibility: (vm, x) => x.Binding(() => vm.Tags).Converter(ToVisibility),
+            Visibility: (_, x) => x.Binding(() => Visibility.Visible),
             IsAvailable: vm => vm.Tags is { Count: > 0 },
-            Builder: vm => new JsonGrid().Category("tags").Data(x => x.Binding(() => vm.Tags))
+            Builder: vm => new TagView()
+                .Tags(x => x.Binding(() => vm.Tags))
+                .EditedCommand(x => x.Binding(() => vm.UpdateTagsCommand))
         ),
         new(
             Title: "Contexts",

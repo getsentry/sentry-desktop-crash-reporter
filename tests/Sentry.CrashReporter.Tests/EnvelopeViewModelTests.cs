@@ -90,5 +90,23 @@ public class EnvelopeViewModelTests
         Assert.That(viewModel.Formatted?.Items.Single().Header, Does.Contain("a.bin"));
     }
 
+    [Test]
+    public void Formatted_UpdatesOnSetPayload()
+    {
+        // Arrange
+        var item = new EnvelopeItem(new JsonObject { ["type"] = "event" }, Encoding.UTF8.GetBytes("{}"));
+        var envelope = new Envelope(new JsonObject(), [item]);
+        var viewModel = new EnvelopeViewModel
+        {
+            Envelope = envelope
+        };
+
+        // Act
+        envelope.SetPayload(item, Encoding.UTF8.GetBytes("""{"level":"fatal"}"""));
+
+        // Assert
+        Assert.That(viewModel.Formatted?.Items.Single().Payload, Does.Contain("fatal"));
+    }
+
     // TODO: Launch()
 }

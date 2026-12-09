@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using Sentry.CrashReporter.Extensions;
 using Sentry.CrashReporter.Services;
@@ -53,7 +54,12 @@ public partial class MainViewModel : ReactiveObject, ILoadable
             .ToProperty(this, x => x.User);
 
         _tagsHelper = this.WhenAnyValue(x => x.Payload)
-            .Select(payload => payload?.TryGetProperty("tags")?.AsObject())
+            .Select(payload => payload?.TryGetProperty("tags") switch
+            {
+                JsonObject tags => tags,
+                null when payload is not null => new JsonObject(),
+                _ => null
+            })
             .ToProperty(this, x => x.Tags);
 
         _contextsHelper = this.WhenAnyValue(x => x.Payload)
@@ -113,6 +119,22 @@ public partial class MainViewModel : ReactiveObject, ILoadable
                     // Can't submit, allow closing
                     windowService.SetClosable(true);
                 });
+    }
+
+    [ReactiveCommand]
+    private void UpdateTags()
+    {
+        if (Envelope is null || Event is null || Payload is null || Tags is null)
+        {
+            return;
+        }
+
+        if (Tags.Parent is null)
+        {
+            Payload["tags"] = Tags;
+        }
+
+        Envelope.SetPayload(Event, Encoding.UTF8.GetBytes(Payload.ToJsonString()));
     }
 
     // The first view with data, in the configured order
