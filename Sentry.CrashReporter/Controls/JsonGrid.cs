@@ -1,12 +1,19 @@
+using System.Collections.ObjectModel;
 using System.Text.Json.Nodes;
+using CommunityToolkit.Mvvm.Input;
 using Sentry.CrashReporter.Converters;
 using Sentry.CrashReporter.Extensions;
 using Sentry.CrashReporter.Services;
 
 namespace Sentry.CrashReporter.Controls;
 
-using JsonGridItem = KeyValuePair<string, JsonNode>;
 using JsonGridData = IList<KeyValuePair<string, JsonNode>>;
+
+public sealed class JsonGridItem(string key, JsonNode? value)
+{
+    public string Key { get; set; } = key;
+    public JsonNode? Value { get; set; } = value;
+}
 
 public sealed class JsonGrid : DataGrid
 {
@@ -32,7 +39,9 @@ public sealed class JsonGrid : DataGrid
     {
         if (d is JsonGrid grid)
         {
-            grid.ItemsSource = e.NewValue as JsonGridData;
+            grid.ItemsSource = e.NewValue is JsonGridData data
+                ? new ObservableCollection<JsonGridItem>(data.Select(x => new JsonGridItem(x.Key, x.Value)))
+                : null;
         }
     }
 
@@ -45,15 +54,55 @@ public sealed class JsonGrid : DataGrid
         set => SetValue(SizeKeysProperty, value);
     }
 
+    public event Action? Edited;
+
+    public JsonGrid OnEdited(Action handler)
+    {
+        Edited += handler;
+        return this;
+    }
+
+    private JsonGridItem? _newItem;
+
+    private TextBox? _editor;
+    private UIElement? _editorRoot;
+
+    private readonly MenuFlyoutItem _removeItem;
+    private readonly KeyboardAccelerator[] _removeAccelerators;
+
     public JsonGrid()
     {
         DataContextChanged += (_, _) => TryAutoBind();
         RightTapped += OnRightTapped;
+        DoubleTapped += OnDoubleTapped;
+        BeginningEdit += OnBeginningEdit;
+        PreparingCellForEdit += OnPreparingCellForEdit;
+        CellEditEnding += OnCellEditEnding;
+        CellEditEnded += OnCellEditEnded;
 
         this.AsDataTable(
             new DataAction("Copy", VirtualKey.C, CopySelection),
             new DataAction("Select All", VirtualKey.A, DoSelectAll));
         ItemsSource = Data;
+        // Background for hit-testing clicks outside the rows to end edits
+        Background = new SolidColorBrush(Colors.Transparent);
+
+        _removeItem = new MenuFlyoutItem
+        {
+            Text = "Remove",
+            Command = new RelayCommand(RemoveSelected)
+        };
+        ((MenuFlyout)ContextFlyout).Items.Add(_removeItem);
+
+        _removeAccelerators = [CreateRemoveAccelerator(VirtualKey.Delete), CreateRemoveAccelerator(VirtualKey.Back)];
+        foreach (var accelerator in _removeAccelerators)
+        {
+            KeyboardAccelerators.Add(accelerator);
+        }
+
+        RegisterPropertyChangedCallback(IsReadOnlyProperty, (_, _) => UpdateRemoveAction());
+        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateRemoveAction());
+        UpdateRemoveAction();
 
         Columns.Add(new DataGridTemplateColumn
         {
@@ -65,6 +114,9 @@ public sealed class JsonGrid : DataGrid
                     .WithSourceCodePro()
                     .Margin(new Thickness(8, 0))
                     .VerticalAlignment(VerticalAlignment.Center)
+                    .Text(x => x.Binding("Key"))),
+            CellEditingTemplate = DataTemplateHelpers.DataTemplate(() =>
+                CreateEditor()
                     .Text(x => x.Binding("Key")))
         });
 
@@ -77,9 +129,20 @@ public sealed class JsonGrid : DataGrid
                     .WithSourceCodePro()
                     .Margin(new Thickness(8, 0))
                     .VerticalAlignment(VerticalAlignment.Center)
-                    .Text(x => x.Binding<JsonGridItem>().Convert(FormatValue)))
+                    .Text(x => x.Binding<JsonGridItem>().Convert(FormatValue))),
+            CellEditingTemplate = DataTemplateHelpers.DataTemplate(() =>
+                CreateEditor()
+                    .Text(x => x.Binding<JsonGridItem>().Convert(item => item.Value?.ToString() ?? string.Empty)))
         });
     }
+
+    private static TextBox CreateEditor() =>
+        new TextBox()
+            .WithSourceCodePro()
+            .MinHeight(0)
+            // 8px cell margin minus the 1px border
+            .Padding(new Thickness(7, 0))
+            .VerticalAlignment(VerticalAlignment.Center);
 
     private string FormatValue(JsonGridItem item)
     {
@@ -111,6 +174,231 @@ public sealed class JsonGrid : DataGrid
         }
     }
 
+    internal void AddItem()
+    {
+        if (IsReadOnly || ItemsSource is not ObservableCollection<JsonGridItem> items || !CommitEdit())
+        {
+            return;
+        }
+
+        var item = new JsonGridItem(string.Empty, JsonValue.Create(string.Empty));
+        items.Add(item);
+        _newItem = item;
+        SelectedItem = item;
+        CurrentColumn = Columns[0];
+        ScrollIntoView(item, Columns[0]);
+        BeginEdit();
+    }
+
+    private void OnDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (e.OriginalSource is FrameworkElement { DataContext: JsonGridItem })
+        {
+            BeginEdit(e);
+        }
+    }
+
+    private void OnBeginningEdit(object? sender, DataGridBeginningEditEventArgs e)
+    {
+        e.Cancel = e.EditingEventArgs is TappedRoutedEventArgs;
+    }
+
+    private void OnPreparingCellForEdit(object? sender, DataGridPreparingCellForEditEventArgs e)
+    {
+        if (e.EditingElement is TextBox editor)
+        {
+            _editor = editor;
+            UpdateRemoveAction();
+            _editorRoot = XamlRoot?.Content;
+            _editorRoot?.AddHandler(PointerPressedEvent, new PointerEventHandler(OnRootPointerPressed), true);
+            editor.LostFocus += OnEditorLostFocus;
+            editor.KeyDown += OnEditorKeyDown;
+            editor.Focus(FocusState.Programmatic);
+            editor.SelectAll();
+        }
+    }
+
+    // DataGrid does not commit template columns on focus loss
+    private void OnEditorLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (IsFocusElsewhere())
+        {
+            CommitEdit();
+        }
+    }
+
+    private void OnEditorKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter || CurrentColumn != Columns[0] ||
+            sender is not TextBox { DataContext: JsonGridItem item } editor ||
+            !string.IsNullOrEmpty(item.Value?.ToString()))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        var key = editor.Text;
+        if (CommitEdit() && key.Length > 0 && item.Key == key)
+        {
+            CurrentColumn = Columns[1];
+            BeginEdit();
+        }
+    }
+
+    private bool IsFocusElsewhere()
+    {
+        if (XamlRoot is not { } root)
+        {
+            return false;
+        }
+
+        var focused = FocusManager.GetFocusedElement(root) as DependencyObject;
+        // Popups are outside root.Content
+        return !IsDescendant(focused, this) && IsDescendant(focused, root.Content);
+    }
+
+    private void OnRootPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (!IsDescendant(e.OriginalSource as DependencyObject, _editor))
+        {
+            CommitEdit();
+        }
+    }
+
+    private static bool IsDescendant(DependencyObject? element, DependencyObject? ancestor)
+    {
+        for (; element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (element == ancestor)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void OnCellEditEnding(object? sender, DataGridCellEditEndingEventArgs e)
+    {
+        if (e.EditAction != DataGridEditAction.Commit ||
+            e.EditingElement is not TextBox editor ||
+            e.Row.DataContext is not JsonGridItem item ||
+            Data is not { } data ||
+            ItemsSource is not IList<JsonGridItem> items)
+        {
+            return;
+        }
+
+        var text = editor.Text;
+        if (e.Column == Columns[0])
+        {
+            if (text.Length == 0 || text == item.Key)
+            {
+                return;
+            }
+
+            if (data.Any(x => x.Key == text))
+            {
+                e.Cancel = true;
+                _ = Toast.Show(this, "Key already exists", text);
+                return;
+            }
+
+            item.Key = text;
+        }
+        else
+        {
+            if (text == (item.Value?.ToString() ?? string.Empty))
+            {
+                return;
+            }
+
+            item.Value = JsonValue.Create(text);
+        }
+
+        if (item == _newItem)
+        {
+            data.Add(new(item.Key, item.Value!));
+            _newItem = null;
+        }
+        else
+        {
+            data[items.IndexOf(item)] = new(item.Key, item.Value!);
+        }
+
+        Edited?.Invoke();
+    }
+
+    private void OnCellEditEnded(object? sender, DataGridCellEditEndedEventArgs e)
+    {
+        _editorRoot?.RemoveHandler(PointerPressedEvent, new PointerEventHandler(OnRootPointerPressed));
+        _editorRoot = null;
+        _editor = null;
+        UpdateRemoveAction();
+
+        if (_newItem is not { } item || e.Row.DataContext != item ||
+            ItemsSource is not ObservableCollection<JsonGridItem> items)
+        {
+            return;
+        }
+
+        _newItem = null;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_newItem is null)
+            {
+                // CancelEdit requires IEditableObject rows
+                CommitEdit();
+            }
+
+            items.Remove(item);
+        });
+    }
+
+    private void UpdateRemoveAction()
+    {
+        _removeItem.Visibility = IsReadOnly ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var accelerator in _removeAccelerators)
+        {
+            accelerator.IsEnabled = !IsReadOnly && _editor is null && Visibility == Visibility.Visible;
+        }
+    }
+
+    private KeyboardAccelerator CreateRemoveAccelerator(VirtualKey key)
+    {
+        var accelerator = new KeyboardAccelerator { Key = key };
+        accelerator.Invoked += (_, e) =>
+        {
+            if (SelectedItems.Count > 0)
+            {
+                e.Handled = true;
+                RemoveSelected();
+            }
+        };
+        return accelerator;
+    }
+
+    private void RemoveSelected()
+    {
+        if (IsReadOnly || SelectedItems.Count == 0 || !CommitEdit() || Data is not { } data ||
+            ItemsSource is not ObservableCollection<JsonGridItem> items)
+        {
+            return;
+        }
+
+        foreach (var index in SelectedItems.OfType<JsonGridItem>().Select(items.IndexOf).OrderDescending().ToList())
+        {
+            items.RemoveAt(index);
+            // Uncommitted added rows are not in Data
+            if (index < data.Count)
+            {
+                data.RemoveAt(index);
+            }
+        }
+
+        Edited?.Invoke();
+    }
+
     internal string? GetSelectedText()
     {
         if (SelectedItems.Count > 1)
@@ -128,7 +416,7 @@ public sealed class JsonGrid : DataGrid
     
     private void DoSelectAll()
     {
-        if (ItemsSource is not JsonGridData items) return;
+        if (ItemsSource is not IList<JsonGridItem> items) return;
         SelectedItems.Clear();
         foreach (var item in items)
             SelectedItems.Add(item);

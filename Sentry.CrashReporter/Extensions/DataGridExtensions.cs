@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Input;
+using Sentry.CrashReporter.Controls;
 
 namespace Sentry.CrashReporter.Extensions;
 
@@ -32,11 +33,14 @@ public static class DataGridExtensions
         UpdateAlternatingRowBackground(grid);
         grid.ActualThemeChanged += (s, _) => UpdateAlternatingRowBackground((DataGrid)s);
 
-        grid.LoadingRow += (_, e) =>
+        void UpdateRowToolTip(DataGridRow row)
         {
-            if (e.Row.DataContext is { } item)
-                ToolTipService.SetToolTip(e.Row, FormatRowToolTip(item));
-        };
+            if (row.DataContext is { } item)
+                ToolTipService.SetToolTip(row, FormatRowToolTip(item));
+        }
+
+        grid.LoadingRow += (_, e) => UpdateRowToolTip(e.Row);
+        grid.CellEditEnded += (_, e) => UpdateRowToolTip(e.Row);
 
         if (actions.Length > 0)
             SetupDataActions(grid, grid, actions);
@@ -82,9 +86,13 @@ public static class DataGridExtensions
         acceleratorOwner.KeyboardAccelerators.Add(escAccel);
         accelerators.Add(escAccel);
 
+        var editing = false;
+        grid.PreparingCellForEdit += (_, _) => { editing = true; UpdateAccelerators(); };
+        grid.CellEditEnded += (_, _) => { editing = false; UpdateAccelerators(); };
+
         void UpdateAccelerators()
         {
-            var enabled = acceleratorOwner.Visibility == Visibility.Visible;
+            var enabled = acceleratorOwner.Visibility == Visibility.Visible && !editing;
             foreach (var accel in accelerators)
                 accel.IsEnabled = enabled;
         }
@@ -97,7 +105,7 @@ public static class DataGridExtensions
     private static string? FormatRowToolTip(object item) => item switch
     {
         Attachment a => a.Filename,
-        KeyValuePair<string, System.Text.Json.Nodes.JsonNode> kv => $"{kv.Key}  {kv.Value}",
+        JsonGridItem kv => $"{kv.Key}  {kv.Value}",
         _ => item.ToString()
     };
 }
