@@ -1,5 +1,6 @@
 using CommunityToolkit.WinUI.Controls;
 using Sentry.CrashReporter.ViewModels;
+using Uno.Extensions.Navigation.UI;
 
 namespace Sentry.CrashReporter.RuntimeTests;
 
@@ -320,7 +321,7 @@ public class MainPageTests : RuntimeTestBase
             var region = views[i].Region;
             var item = segmented.Items[i] as SegmentedItem;
             Assert.IsNotNull(item);
-            Assert.AreEqual(views[i].ToolTip, ToolTipService.GetToolTip(item) as string, region);
+            Assert.AreEqual(region, Navigation.GetRequest(item), region);
             var expected = region is "stacktrace" or "feedback" ? Visibility.Visible : Visibility.Collapsed;
             Assert.AreEqual(expected, item.Visibility, region);
         }
@@ -421,5 +422,66 @@ public class MainPageTests : RuntimeTestBase
         // Assert
         Assert.IsNotNull(page.FindFirstDescendant<TextBlock>(tb => tb.Text == "61.1 GiB"));
         Assert.IsNotNull(page.FindFirstDescendant<TextBlock>(tb => tb.Text == "93.0 MiB"));
+    }
+
+    [TestMethod]
+    public async Task MainPage_Attachments_Count()
+    {
+        // Arrange
+        var envelope = new Envelope(new JsonObject(), [
+            new EnvelopeItem(new JsonObject { ["type"] = "event" }, System.Text.Encoding.UTF8.GetBytes("{}"))
+        ]);
+        var mockRuntime = MockRuntime(envelope);
+        var viewModel = new MainViewModel(mockRuntime.Reporter.Object);
+        var page = new MainPage { DataContext = viewModel };
+        await LoadTestContent(page);
+        var segmented = page.FindFirstDescendant<Segmented>();
+        Assert.IsNotNull(segmented);
+        var item = segmented.Items[Array.FindIndex(MainPage.Views, v => v.Region == "attachments")] as SegmentedItem;
+        Assert.IsNotNull(item);
+        var icons = ((Grid)item.Content).Children.Cast<FontAwesomeIcon>().ToArray();
+        Assert.AreEqual(Visibility.Collapsed, icons[0].Visibility);
+        Assert.AreEqual(Visibility.Visible, icons[1].Visibility);
+        Assert.AreEqual("0 attachments", ToolTipService.GetToolTip(item));
+
+        // Act
+        envelope.AddItem(EnvelopeItem.CreateAttachment("a.bin", [0x01]));
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        Assert.AreEqual(Visibility.Visible, icons[0].Visibility);
+        Assert.AreEqual(Visibility.Collapsed, icons[1].Visibility);
+        Assert.AreEqual("1 attachment", ToolTipService.GetToolTip(item));
+    }
+
+    [TestMethod]
+    public async Task MainPage_ToolTips()
+    {
+        // Arrange
+        var payload = new JsonObject
+        {
+            ["tags"] = new JsonObject { ["tag_key"] = "tag_value" },
+            ["extra"] = new JsonObject { ["a"] = 1, ["b"] = 2 }
+        };
+        var envelope = new Envelope(new JsonObject(), [
+            new EnvelopeItem(new JsonObject { ["type"] = "event" },
+                System.Text.Encoding.UTF8.GetBytes(payload.ToJsonString()))
+        ]);
+        var mockRuntime = MockRuntime(envelope);
+        var viewModel = new MainViewModel(mockRuntime.Reporter.Object);
+
+        // Act
+        var page = new MainPage { DataContext = viewModel };
+        await LoadTestContent(page);
+
+        // Assert
+        var segmented = page.FindFirstDescendant<Segmented>();
+        Assert.IsNotNull(segmented);
+        string? ToolTip(string region) =>
+            ToolTipService.GetToolTip((SegmentedItem)segmented.Items[Array.FindIndex(MainPage.Views, v => v.Region == region)]) as string;
+        Assert.AreEqual("Feedback", ToolTip("feedback"));
+        Assert.AreEqual("1 tag", ToolTip("tags"));
+        Assert.AreEqual("2 entries", ToolTip("extra"));
+        Assert.AreEqual("0 attachments", ToolTip("attachments"));
     }
 }

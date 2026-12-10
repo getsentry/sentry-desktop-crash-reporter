@@ -21,6 +21,8 @@ public partial class MainViewModel : ReactiveObject, ILoadable
     [ObservableAsProperty] public partial JsonObject? Sdk { get; }
     [ObservableAsProperty] public partial List<Attachment>? Attachments { get; }
     [ObservableAsProperty] public partial bool HasStacktrace { get; }
+    [ObservableAsProperty] public partial int TagCount { get; }
+    [ObservableAsProperty] public partial int AttachmentCount { get; }
 
     public event EventHandler? IsExecutingChanged;
 
@@ -89,6 +91,25 @@ public partial class MainViewModel : ReactiveObject, ILoadable
                            ex.TryGetProperty("stacktrace.frames") is JsonArray { Count: > 0 });
             })
             .ToProperty(this, x => x.HasStacktrace);
+
+        var envelopes = this.WhenAnyValue(x => x.Envelope)
+            .Select(env => env is null
+                ? Observable.Return<Envelope?>(null)
+                : Observable.FromEventPattern(
+                        h => env.ItemsChanged += h,
+                        h => env.ItemsChanged -= h)
+                    .Select(_ => (Envelope?)env)
+                    .StartWith(env));
+        var changes = Observable.Switch(envelopes);
+
+        // Tags are edited in place
+        _tagCountHelper = this.WhenAnyValue(x => x.Tags)
+            .CombineLatest(changes, (tags, _) => tags?.Count ?? 0)
+            .ToProperty(this, x => x.TagCount);
+
+        _attachmentCountHelper = changes
+            .Select(env => env?.TryGetAttachments().Count ?? 0)
+            .ToProperty(this, x => x.AttachmentCount);
 
         // Select the initial view from the properties that decide view availability. This also runs
         // without an envelope, so a configured view without data is never selected.
