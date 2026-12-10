@@ -1,3 +1,6 @@
+using CommunityToolkit.WinUI.UI.Controls;
+using Windows.System;
+
 namespace Sentry.CrashReporter.RuntimeTests;
 
 [TestClass]
@@ -96,7 +99,7 @@ public class JsonGridTests : RuntimeTestBase
 
         // Assert
         Assert.IsNotNull(grid.SelectedItem);
-        var selectedItem = (KeyValuePair<string, JsonNode>)grid.SelectedItem;
+        var selectedItem = (JsonGridItem)grid.SelectedItem;
         Assert.AreEqual("second", selectedItem.Key);
         Assert.AreEqual("value2", selectedItem.Value?.ToString());
     }
@@ -115,9 +118,10 @@ public class JsonGridTests : RuntimeTestBase
         Assert.IsNotNull(grid.ContextFlyout);
         Assert.IsInstanceOfType<MenuFlyout>(grid.ContextFlyout);
         var menu = (MenuFlyout)grid.ContextFlyout;
-        Assert.HasCount(2, menu.Items);
+        Assert.HasCount(3, menu.Items);
         Assert.AreEqual("Copy", ((MenuFlyoutItem)menu.Items[0]).Text);
         Assert.AreEqual("Select All", ((MenuFlyoutItem)menu.Items[1]).Text);
+        Assert.AreEqual("Remove", ((MenuFlyoutItem)menu.Items[2]).Text);
     }
 
     [TestMethod]
@@ -146,10 +150,12 @@ public class JsonGridTests : RuntimeTestBase
 
         // Assert
         var accelerators = grid.KeyboardAccelerators;
-        Assert.AreEqual(3, accelerators.Count);
+        Assert.AreEqual(5, accelerators.Count);
         Assert.IsNotNull(accelerators.FirstOrDefault(a => a.Key == Windows.System.VirtualKey.C));
         Assert.IsNotNull(accelerators.FirstOrDefault(a => a.Key == Windows.System.VirtualKey.A));
         Assert.IsNotNull(accelerators.FirstOrDefault(a => a.Key == Windows.System.VirtualKey.Escape));
+        Assert.IsNotNull(accelerators.FirstOrDefault(a => a.Key == Windows.System.VirtualKey.Delete));
+        Assert.IsNotNull(accelerators.FirstOrDefault(a => a.Key == Windows.System.VirtualKey.Back));
     }
 
     [TestMethod]
@@ -176,9 +182,10 @@ public class JsonGridTests : RuntimeTestBase
         // Act
         var grid = new JsonGrid().Data(json!);
         await LoadTestContent(grid);
-        grid.SelectedItems.Add(grid.Data![0]);
-        grid.SelectedItems.Add(grid.Data![1]);
-        grid.SelectedItems.Add(grid.Data![2]);
+        var items = (IList<JsonGridItem>)grid.ItemsSource;
+        grid.SelectedItems.Add(items[0]);
+        grid.SelectedItems.Add(items[1]);
+        grid.SelectedItems.Add(items[2]);
         await UnitTestsUIContentHelper.WaitForIdle();
 
         // Assert
@@ -238,5 +245,260 @@ public class JsonGridTests : RuntimeTestBase
         // Assert
         var selectedText = grid.GetSelectedText();
         Assert.AreEqual("size\t1536", selectedText);
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_IsReadOnlyByDefault()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"key":"value"}""")!.AsObject();
+
+        // Act
+        var grid = new JsonGrid().Data(json!);
+        await LoadTestContent(grid);
+        grid.SelectedIndex = 0;
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        Assert.IsTrue(grid.IsReadOnly);
+        Assert.IsFalse(grid.BeginEdit());
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_EditsValue()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"key":"value"}""")!.AsObject();
+        var edited = 0;
+        var grid = new JsonGrid { IsReadOnly = false }.Data(json!).OnEdited(() => edited++);
+        await LoadTestContent(grid);
+
+        // Act
+        var editor = await BeginEdit(grid, row: 0, column: 1);
+        editor.Text = "edited";
+        Assert.IsTrue(grid.CommitEdit());
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        Assert.AreEqual("""{"key":"edited"}""", json.ToJsonString());
+        Assert.AreEqual(1, edited);
+        Assert.IsNotNull(grid.FindFirstDescendant<TextBlock>(tb => tb.Text == "edited"));
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_EditsKey()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"first":"value1","second":"value2"}""")!.AsObject();
+        var grid = new JsonGrid { IsReadOnly = false }.Data(json!);
+        await LoadTestContent(grid);
+
+        // Act
+        var editor = await BeginEdit(grid, row: 0, column: 0);
+        editor.Text = "renamed";
+        Assert.IsTrue(grid.CommitEdit());
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        Assert.AreEqual("""{"renamed":"value1","second":"value2"}""", json.ToJsonString());
+        Assert.IsNotNull(grid.FindFirstDescendant<TextBlock>(tb => tb.Text == "renamed"));
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_DiscardsEmptyKey()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"first":"value1","second":"value2"}""")!.AsObject();
+        var edited = 0;
+        var grid = new JsonGrid { IsReadOnly = false }.Data(json!).OnEdited(() => edited++);
+        await LoadTestContent(grid);
+
+        // Act
+        var editor = await BeginEdit(grid, row: 0, column: 0);
+        editor.Text = string.Empty;
+
+        // Assert
+        Assert.IsTrue(grid.CommitEdit());
+        await UnitTestsUIContentHelper.WaitForIdle();
+        Assert.AreEqual("""{"first":"value1","second":"value2"}""", json.ToJsonString());
+        Assert.AreEqual(0, edited);
+        Assert.IsNotNull(grid.FindFirstDescendant<TextBlock>(tb => tb.Text == "first"));
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_KeepsEditingExistingKey()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"first":"value1","second":"value2"}""")!.AsObject();
+        var edited = 0;
+        var grid = new JsonGrid { IsReadOnly = false }.Data(json!).OnEdited(() => edited++);
+        await LoadTestContent(grid);
+
+        // Act
+        var editor = await BeginEdit(grid, row: 0, column: 0);
+        editor.Text = "second";
+
+        // Assert
+        Assert.IsFalse(grid.CommitEdit());
+        await UnitTestsUIContentHelper.WaitForIdle();
+        Assert.AreSame(editor, grid.FindFirstDescendant<TextBox>());
+        Assert.AreEqual("""{"first":"value1","second":"value2"}""", json.ToJsonString());
+        Assert.AreEqual(0, edited);
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_AddItem()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"key":"value"}""")!.AsObject();
+        var edited = 0;
+        var grid = new JsonGrid { IsReadOnly = false }.Data(json!).OnEdited(() => edited++);
+        await LoadTestContent(grid);
+
+        // Act
+        grid.AddItem();
+        await UnitTestsUIContentHelper.WaitForIdle();
+        var editor = grid.FindFirstDescendant<TextBox>();
+        Assert.IsNotNull(editor);
+        editor.Text = "added";
+        Assert.IsTrue(grid.CommitEdit());
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        Assert.AreEqual("""{"key":"value","added":""}""", json.ToJsonString());
+        Assert.AreEqual(1, edited);
+        Assert.IsNotNull(grid.FindFirstDescendant<TextBlock>(tb => tb.Text == "added"));
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_AddItem_Cancel()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"key":"value"}""")!.AsObject();
+        var grid = new JsonGrid { IsReadOnly = false }.Data(json!);
+        await LoadTestContent(grid);
+
+        // Act
+        grid.AddItem();
+        await UnitTestsUIContentHelper.WaitForIdle();
+        Assert.AreEqual(2, ((IList<JsonGridItem>)grid.ItemsSource).Count);
+        Assert.IsTrue(grid.CancelEdit(DataGridEditingUnit.Cell));
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        Assert.AreEqual(1, ((IList<JsonGridItem>)grid.ItemsSource).Count);
+        Assert.AreEqual("""{"key":"value"}""", json.ToJsonString());
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_AddItem_WhileDroppingEmptyKey()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"key":"value"}""")!.AsObject();
+        var grid = new JsonGrid { IsReadOnly = false }.Data(json!);
+        await LoadTestContent(grid);
+        var items = (IList<JsonGridItem>)grid.ItemsSource;
+
+        // Act
+        grid.AddItem();
+        await UnitTestsUIContentHelper.WaitForIdle();
+        var dropped = items[1];
+        Assert.IsTrue(grid.CommitEdit());
+        grid.AddItem();
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        Assert.AreEqual(2, items.Count);
+        Assert.IsFalse(items.Contains(dropped));
+        var editor = grid.FindFirstDescendant<TextBox>();
+        Assert.IsNotNull(editor);
+        Assert.AreEqual(items[1], editor.DataContext);
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_DisablesKeyboardAcceleratorsWhileEditing()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"key":"value"}""")!.AsObject();
+        var grid = new JsonGrid { IsReadOnly = false }.Data(json!);
+        await LoadTestContent(grid);
+
+        // Act
+        await BeginEdit(grid, row: 0, column: 1);
+
+        // Assert
+        Assert.IsTrue(grid.KeyboardAccelerators.All(a => !a.IsEnabled));
+        Assert.IsTrue(grid.CancelEdit(DataGridEditingUnit.Cell));
+        await UnitTestsUIContentHelper.WaitForIdle();
+        Assert.IsTrue(grid.KeyboardAccelerators.All(a => a.IsEnabled));
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_ReadOnly_HidesRemove()
+    {
+        // Act
+        var grid = new JsonGrid();
+        await LoadTestContent(grid);
+
+        // Assert
+        Assert.AreEqual(Visibility.Collapsed, GetRemoveItem(grid).Visibility);
+        Assert.IsTrue(grid.KeyboardAccelerators.Where(a => a.Key is VirtualKey.Delete or VirtualKey.Back).All(a => !a.IsEnabled));
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_RemovesSelected()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"first":"value1","second":"value2","third":"value3"}""")!.AsObject();
+        var edited = 0;
+        var grid = new JsonGrid { IsReadOnly = false }.Data(json!).OnEdited(() => edited++);
+        await LoadTestContent(grid);
+        var items = (IList<JsonGridItem>)grid.ItemsSource;
+        grid.SelectedItems.Add(items[0]);
+        grid.SelectedItems.Add(items[2]);
+
+        // Act
+        var removeItem = GetRemoveItem(grid);
+        Assert.AreEqual(Visibility.Visible, removeItem.Visibility);
+        removeItem.Command.Execute(null);
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        Assert.AreEqual("""{"second":"value2"}""", json.ToJsonString());
+        Assert.AreEqual(1, items.Count);
+        Assert.AreEqual(1, edited);
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_KeepsUnchangedNullValue()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"key":null}""")!.AsObject();
+        var edited = 0;
+        var grid = new JsonGrid { IsReadOnly = false }.Data(json!).OnEdited(() => edited++);
+        await LoadTestContent(grid);
+
+        // Act
+        await BeginEdit(grid, row: 0, column: 1);
+        Assert.IsTrue(grid.CommitEdit());
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        Assert.AreEqual("""{"key":null}""", json.ToJsonString());
+        Assert.AreEqual(0, edited);
+    }
+
+    private static MenuFlyoutItem GetRemoveItem(JsonGrid grid) =>
+        ((MenuFlyout)grid.ContextFlyout).Items.OfType<MenuFlyoutItem>().Single(i => i.Text == "Remove");
+
+    private static async Task<TextBox> BeginEdit(JsonGrid grid, int row, int column)
+    {
+        grid.SelectedIndex = row;
+        grid.CurrentColumn = grid.Columns[column];
+        Assert.IsTrue(grid.BeginEdit());
+        await UnitTestsUIContentHelper.WaitForIdle();
+        var editor = grid.FindFirstDescendant<TextBox>();
+        Assert.IsNotNull(editor);
+        return editor;
     }
 }
