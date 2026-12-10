@@ -311,6 +311,67 @@ public class MainViewModelTests
         // Assert
         mockWindow.Verify(x => x.SetClosable(true), Times.Once);
     }
+
+    [Test]
+    public async Task MainViewModel_UpdateTags()
+    {
+        // Arrange
+        var payload = new JsonObject { ["tags"] = new JsonObject { ["tag_key"] = "tag_value" } };
+        var eventItem = new EnvelopeItem(new JsonObject { ["type"] = "event" },
+            Encoding.UTF8.GetBytes(payload.ToJsonString()));
+        var viewModel = CreateViewModel(new Envelope(new JsonObject(), [eventItem]));
+
+        // Act
+        viewModel.Tags!["tag_key"] = "edited";
+        viewModel.Tags["ticket"] = "ABC-123";
+        await viewModel.UpdateTagsCommand.Execute();
+
+        // Assert
+        Assert.That(eventItem.TryParseAsJson()?.ToJsonString(),
+            Is.EqualTo("""{"tags":{"tag_key":"edited","ticket":"ABC-123"}}"""));
+    }
+
+    [Test]
+    public async Task MainViewModel_UpdateTags_WithoutTags()
+    {
+        // Arrange
+        var payload = new JsonObject { ["level"] = "fatal" };
+        var eventItem = new EnvelopeItem(new JsonObject { ["type"] = "event" },
+            Encoding.UTF8.GetBytes(payload.ToJsonString()));
+        var viewModel = CreateViewModel(new Envelope(new JsonObject(), [eventItem]));
+
+        // Act
+        Assert.That(viewModel.Tags, Is.Empty);
+        viewModel.Tags!["ticket"] = "ABC-123";
+        await viewModel.UpdateTagsCommand.Execute();
+
+        // Assert
+        Assert.That(eventItem.TryParseAsJson()?.ToJsonString(),
+            Is.EqualTo("""{"level":"fatal","tags":{"ticket":"ABC-123"}}"""));
+    }
+
+    [Test]
+    public void MainViewModel_Tags_ListOfPairs()
+    {
+        // Arrange
+        var payload = new JsonObject { ["tags"] = new JsonArray(new JsonArray("tag_key", "tag_value")) };
+        var eventItem = new EnvelopeItem(new JsonObject { ["type"] = "event" },
+            Encoding.UTF8.GetBytes(payload.ToJsonString()));
+
+        // Act
+        var viewModel = CreateViewModel(new Envelope(new JsonObject(), [eventItem]));
+
+        // Assert
+        Assert.That(viewModel.Tags, Is.Null);
+    }
+
+    private static MainViewModel CreateViewModel(Envelope envelope)
+    {
+        var mockReporter = new Mock<ICrashReporter>();
+        mockReporter.Setup(x => x.LoadAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.FromResult<Envelope?>(envelope));
+        return new MainViewModel(mockReporter.Object, new FakeWindowService());
+    }
 }
 
 internal class FakeWindowService : IWindowService
