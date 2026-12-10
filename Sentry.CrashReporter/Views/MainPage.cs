@@ -45,8 +45,12 @@ public sealed class MainPage : Page
         string Region,
         Func<MainViewModel, IDependencyPropertyBuilder<Visibility>, IBindingBuilder> Visibility,
         Func<MainViewModel, bool> IsAvailable,
-        Func<MainViewModel, UIElement> Builder
+        Func<MainViewModel, UIElement> Builder,
+        ViewCount? Count = null
     );
+
+    // A count that replaces the tooltip and dims the icon when zero
+    internal record ViewCount(string Path, string One, string Many);
 
     internal static readonly ViewItem[] Views =
     [
@@ -68,7 +72,8 @@ public sealed class MainPage : Page
             IsAvailable: vm => vm.Tags is { Count: > 0 },
             Builder: vm => new TagView()
                 .Tags(x => x.Binding(() => vm.Tags))
-                .EditedCommand(x => x.Binding(() => vm.UpdateTagsCommand))
+                .EditedCommand(x => x.Binding(() => vm.UpdateTagsCommand)),
+            Count: new(nameof(MainViewModel.TagCount), "tag", "tags")
         ),
         new(
             Title: "Contexts",
@@ -86,7 +91,8 @@ public sealed class MainPage : Page
             Region: "extra",
             Visibility: (vm, x) => x.Binding(() => vm.Extra).Converter(ToVisibility),
             IsAvailable: vm => vm.Extra is { Count: > 0 },
-            Builder: vm => new JsonGrid().Category("entries").Data(x => x.Binding(() => vm.Extra))
+            Builder: vm => new JsonGrid().Category("entries").Data(x => x.Binding(() => vm.Extra)),
+            Count: new("Extra.Count", "entry", "entries")
         ),
         new(
             Title: "SDK",
@@ -114,7 +120,8 @@ public sealed class MainPage : Page
             // Visible without attachments, so that attachments can be added
             Visibility: (_, x) => x.Binding(() => Visibility.Visible),
             IsAvailable: vm => vm.Attachments is { Count: > 0 },
-            Builder: vm => new AttachmentView().Envelope(x => x.Binding(() => vm.Envelope))
+            Builder: vm => new AttachmentView().Envelope(x => x.Binding(() => vm.Envelope)),
+            Count: new(nameof(MainViewModel.AttachmentCount), "attachment", "attachments")
         ),
         new(
             Title: "Stacktrace",
@@ -229,11 +236,27 @@ public sealed class MainPage : Page
         return [.. configured, .. Views.Except(configured)];
     }
 
-    private static SegmentedItem CreateSegmentedItem(ViewItem view) =>
-        new SegmentedItem()
-            .Content(new FontAwesomeIcon(view.Icon))
-            .ToolTip(view.ToolTip)
-            .Navigation(request: view.Region);
+    private static SegmentedItem CreateSegmentedItem(ViewItem view)
+    {
+        var item = new SegmentedItem().Navigation(request: view.Region);
+        if (view.Count is not { } count)
+        {
+            return item.Content(new FontAwesomeIcon(view.Icon)).ToolTip(view.ToolTip);
+        }
+        return item
+            .Content(new Grid().Children(
+                new FontAwesomeIcon(view.Icon)
+                    .Visibility(x => x.Binding(count.Path)
+                        .Convert<int>(n => n > 0 ? Visibility.Visible : Visibility.Collapsed)),
+                new FontAwesomeIcon(view.Icon)
+                    // Disabled SegmentedItem foreground
+                    // https://github.com/CommunityToolkit/Windows/blob/a6b4dc451c0e54dd29f58743894a956100e7f713/components/Segmented/src/SegmentedItem/SegmentedItem.xaml#L40-L41
+                    .Foreground(ThemeResource.Get<Brush>("TextFillColorDisabledBrush"))
+                    .Visibility(x => x.Binding(count.Path)
+                        .Convert<int>(n => n > 0 ? Visibility.Collapsed : Visibility.Visible))))
+            .ToolTipService(x => x.ToolTip(t => t.Binding(count.Path)
+                .Convert<int>(n => $"{n} {(n == 1 ? count.One : count.Many)}")));
+    }
 
     private static KeyboardAccelerator[] GetKeyboardAccelerators()
     {

@@ -365,6 +365,43 @@ public class MainViewModelTests
         Assert.That(viewModel.Tags, Is.Null);
     }
 
+    [Test]
+    public async Task MainViewModel_TagCount()
+    {
+        // Arrange
+        var eventItem = new EnvelopeItem(new JsonObject { ["type"] = "event" }, Encoding.UTF8.GetBytes("{}"));
+        var viewModel = CreateViewModel(new Envelope(new JsonObject(), [eventItem]));
+        Assert.That(viewModel.TagCount, Is.EqualTo(0));
+
+        // Act
+        viewModel.Tags!["ticket"] = "ABC-123";
+        await viewModel.UpdateTagsCommand.Execute();
+
+        // Assert
+        Assert.That(viewModel.TagCount, Is.EqualTo(1));
+        viewModel.Tags.Remove("ticket");
+        await viewModel.UpdateTagsCommand.Execute();
+        Assert.That(viewModel.TagCount, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void MainViewModel_AttachmentCount()
+    {
+        // Arrange
+        var envelope = new Envelope(new JsonObject(), []);
+        var viewModel = CreateViewModel(envelope);
+        Assert.That(viewModel.AttachmentCount, Is.EqualTo(0));
+
+        // Act
+        var attachment = EnvelopeItem.CreateAttachment("a.bin", [0x01]);
+        envelope.AddItem(attachment);
+
+        // Assert
+        Assert.That(viewModel.AttachmentCount, Is.EqualTo(1));
+        envelope.RemoveItem(attachment);
+        Assert.That(viewModel.AttachmentCount, Is.EqualTo(0));
+    }
+
     private static MainViewModel CreateViewModel(Envelope envelope)
     {
         var mockReporter = new Mock<ICrashReporter>();
