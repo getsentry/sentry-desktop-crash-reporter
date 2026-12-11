@@ -340,7 +340,7 @@ public class SentryClientTests
                 ("Upload-Chunk-Granularity", "4"),
                 ("Upload-Min-Chunk-Size", "4"),
                 ("Upload-Max-Chunk-Size", "6")),
-            "PATCH" => RespondToPatch(request, content, data.Length, "/api/42/upload/abc/?signature=final"),
+            "PATCH" => RespondToPatch(request, content, data.Length, "/api/42/upload/abc/?upload_length=10&upload_signature=final"),
             _ => Respond(HttpStatusCode.OK)
         });
         var progress = new ListProgress();
@@ -369,7 +369,7 @@ public class SentryClientTests
 
         var posted = await Envelope.DeserializeAsync(new MemoryStream(requests[^1].Content));
         var placeholder = posted.Items.Single(i => i.IsAttachmentRef);
-        placeholder.TryParseAsJson()!.ToJsonString().Should().Be("{\"location\":\"/api/42/upload/abc/?signature=final\"}");
+        Encoding.UTF8.GetString(placeholder.Payload).Should().Be("{\"location\":\"/api/42/upload/abc/?upload_length=10&upload_signature=final\"}");
         placeholder.Header["length"]!.GetValue<int>().Should().Be(placeholder.Payload.Length);
         placeholder.Size.Should().Be(data.Length);
         envelope.Items.Single(i => i.IsAttachmentRef).TryGetAttachmentRefPath().Should().Be(path);

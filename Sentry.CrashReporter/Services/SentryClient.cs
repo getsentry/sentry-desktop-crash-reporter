@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Sentry.CrashReporter.Extensions;
 
@@ -217,7 +219,10 @@ public class SentryClient(IHttpClientFactory httpClientFactory) : ISentryClient
         payload.Remove("path");
         payload["location"] = location;
 
-        var bytes = Encoding.UTF8.GetBytes(payload.ToJsonString());
+        // Relay can't parse escaped characters in `location`, so `&` is written as is
+        // https://github.com/getsentry/relay/blob/8082583a4fbca6323d86ec3dced41704f97159e3/relay-server/src/envelope/attachment.rs#L95-L100
+        var json = payload.ToJsonString(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        var bytes = Encoding.UTF8.GetBytes(json);
         var header = item.Header.DeepClone().AsObject();
         header["length"] = bytes.Length;
         return new EnvelopeItem(header, bytes);
