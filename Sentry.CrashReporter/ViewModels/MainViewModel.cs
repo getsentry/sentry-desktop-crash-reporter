@@ -158,6 +158,17 @@ public partial class MainViewModel : ReactiveObject, ILoadable
         Envelope.SetPayload(Event, Encoding.UTF8.GetBytes(Payload.ToJsonString()));
     }
 
+    [ReactiveCommand]
+    private void UpdateUser()
+    {
+        if (Envelope is null || Event is null || Payload is null || User is null)
+        {
+            return;
+        }
+
+        Envelope.SetPayload(Event, Encoding.UTF8.GetBytes(Payload.ToJsonString()));
+    }
+
     // The first view with data, in the configured order
     private void SelectInitialView(AppConfig config)
     {

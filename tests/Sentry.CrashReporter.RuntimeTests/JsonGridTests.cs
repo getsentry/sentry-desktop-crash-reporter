@@ -488,6 +488,88 @@ public class JsonGridTests : RuntimeTestBase
         Assert.AreEqual(0, edited);
     }
 
+    [TestMethod]
+    public async Task JsonGrid_EditableKeys_ListsMissingKeys()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"other":"value","second":"value2"}""")!.AsObject();
+
+        // Act
+        var grid = new JsonGrid().EditableKeys(["first", "second"]).Data(json!);
+        await LoadTestContent(grid);
+
+        // Assert
+        var items = (IList<JsonGridItem>)grid.ItemsSource;
+        CollectionAssert.AreEqual(new[] { "first", "second", "other" }, items.Select(x => x.Key).ToArray());
+        Assert.IsNull(items[0].Value);
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_EditableKeys_EditsValues()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"second":"value2"}""")!.AsObject();
+        var edited = 0;
+        var grid = new JsonGrid { IsReadOnly = false }.EditableKeys(["first", "second"]).Data(json!).OnEdited(() => edited++);
+        await LoadTestContent(grid);
+
+        // Act
+        var editor = await BeginEdit(grid, row: 0, column: 1);
+        editor.Text = "value1";
+        Assert.IsTrue(grid.CommitEdit());
+        await UnitTestsUIContentHelper.WaitForIdle();
+        editor = await BeginEdit(grid, row: 1, column: 1);
+        editor.Text = string.Empty;
+        Assert.IsTrue(grid.CommitEdit());
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        Assert.AreEqual("""{"first":"value1"}""", json.ToJsonString());
+        Assert.AreEqual(2, edited);
+        Assert.AreEqual(2, ((IList<JsonGridItem>)grid.ItemsSource).Count);
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_EditableKeys_KeepsOtherCellsReadOnly()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"first":"value1","other":"value"}""")!.AsObject();
+        var grid = new JsonGrid { IsReadOnly = false }.EditableKeys(["first"]).Data(json!);
+        await LoadTestContent(grid);
+
+        // Act & Assert
+        grid.SelectedIndex = 0;
+        grid.CurrentColumn = grid.Columns[0];
+        Assert.IsFalse(grid.BeginEdit());
+        grid.SelectedIndex = 1;
+        grid.CurrentColumn = grid.Columns[1];
+        Assert.IsFalse(grid.BeginEdit());
+    }
+
+    [TestMethod]
+    public async Task JsonGrid_EditableKeys_RemovesSelectedValues()
+    {
+        // Arrange
+        var json = JsonNode.Parse("""{"first":"value1","other":"value"}""")!.AsObject();
+        var grid = new JsonGrid { IsReadOnly = false }.EditableKeys(["first"]).Data(json!);
+        await LoadTestContent(grid);
+        var items = (IList<JsonGridItem>)grid.ItemsSource;
+        grid.SelectedItems.Add(items[0]);
+        grid.SelectedItems.Add(items[1]);
+
+        // Act
+        GetRemoveItem(grid).Command.Execute(null);
+        await UnitTestsUIContentHelper.WaitForIdle();
+
+        // Assert
+        Assert.AreEqual("""{"other":"value"}""", json.ToJsonString());
+        Assert.AreEqual(2, items.Count);
+        Assert.AreEqual("first", items[0].Key);
+        Assert.IsNull(items[0].Value);
+        Assert.IsNull(grid.FindFirstDescendant<TextBlock>(tb => tb.Text == "value1"));
+        CollectionAssert.AreEquivalent(items.ToArray(), grid.SelectedItems.Cast<JsonGridItem>().ToArray());
+    }
+
     private static MenuFlyoutItem GetRemoveItem(JsonGrid grid) =>
         ((MenuFlyout)grid.ContextFlyout).Items.OfType<MenuFlyoutItem>().Single(i => i.Text == "Remove");
 
