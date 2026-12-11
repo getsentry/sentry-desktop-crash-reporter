@@ -21,7 +21,7 @@ public partial class FileSizeConverter : IValueConverter
     }
 
     public object Convert(object value, Type targetType, object parameter, string language)
-        => value is int length ? Format(length) : string.Empty;
+        => value is long length ? Format(length) : string.Empty;
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
         => throw new NotSupportedException();

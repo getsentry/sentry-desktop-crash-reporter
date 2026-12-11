@@ -288,8 +288,8 @@ public class FooterViewModelTests
             new List<EnvelopeItem>()
         );
         var mockReporter = MockReporter();
-        var tcs = new TaskCompletionSource<object?>();
-        mockReporter.Setup(x => x.SubmitAsync(envelope, It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
+        var tcs = new TaskCompletionSource<UploadError[]>();
+        mockReporter.Setup(x => x.SubmitAsync(envelope, It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .Returns(tcs.Task);
         var mockWindow = new Mock<IWindowService>();
 
@@ -306,7 +306,7 @@ public class FooterViewModelTests
         Assert.That(viewModel.Status, Is.EqualTo(FooterStatus.Busy));
 
         // Cleanup
-        tcs.SetResult(null);
+        tcs.SetResult([]);
         await task;
     }
 
@@ -319,7 +319,7 @@ public class FooterViewModelTests
             new List<EnvelopeItem>()
         );
         var mockReporter = MockReporter();
-        mockReporter.Setup(x => x.SubmitAsync(It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
+        mockReporter.Setup(x => x.SubmitAsync(It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new Exception("Failure"));
         var mockWindow = new Mock<IWindowService>();
 
@@ -395,7 +395,7 @@ public class FooterViewModelTests
         await viewModel.SubmitCommand.Execute();
 
         // Assert
-        mockReporter.Verify(x => x.SubmitAsync(envelope, It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()), Times.Once);
+        mockReporter.Verify(x => x.SubmitAsync(envelope, It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()), Times.Once);
         mockWindow.Verify(x => x.Close(), Times.Once);
     }
 
@@ -408,8 +408,8 @@ public class FooterViewModelTests
             new List<EnvelopeItem>()
         );
         var mockReporter = MockReporter();
-        var tcs = new TaskCompletionSource<object?>();
-        mockReporter.Setup(x => x.SubmitAsync(envelope, It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
+        var tcs = new TaskCompletionSource<UploadError[]>();
+        mockReporter.Setup(x => x.SubmitAsync(envelope, It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .Returns(tcs.Task);
         var mockWindow = new Mock<IWindowService>();
 
@@ -427,7 +427,7 @@ public class FooterViewModelTests
         mockWindow.Verify(x => x.Close(), Times.Never);
 
         // Cleanup
-        tcs.SetResult(null);
+        tcs.SetResult([]);
         await task;
     }
 
@@ -440,7 +440,7 @@ public class FooterViewModelTests
             new List<EnvelopeItem>()
         );
         var mockReporter = MockReporter();
-        mockReporter.Setup(x => x.SubmitAsync(envelope, It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
+        mockReporter.Setup(x => x.SubmitAsync(envelope, It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new Exception("Failure"));
         var mockWindow = new Mock<IWindowService>();
 
@@ -471,7 +471,7 @@ public class FooterViewModelTests
         await viewModel.CancelCommand.Execute();
 
         // Assert
-        mockReporter.Verify(x => x.SubmitAsync(It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockReporter.Verify(x => x.SubmitAsync(It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()), Times.Never);
         mockReporter.Verify(x => x.CacheAsync(It.IsAny<Envelope>(), It.IsAny<CancellationToken>()), Times.Never);
         mockWindow.Verify(x => x.Close(), Times.Once);
     }
@@ -495,7 +495,7 @@ public class FooterViewModelTests
         await viewModel.CancelCommand.Execute();
 
         // Assert
-        mockReporter.Verify(x => x.SubmitAsync(It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockReporter.Verify(x => x.SubmitAsync(It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()), Times.Never);
         mockReporter.Verify(x => x.CacheAsync(envelope, It.IsAny<CancellationToken>()), Times.Once);
         mockWindow.Verify(x => x.Close(), Times.Once);
     }
@@ -510,9 +510,9 @@ public class FooterViewModelTests
         );
         var mockReporter = MockReporter();
         CancellationToken capturedToken = default;
-        var tcs = new TaskCompletionSource<object?>();
-        mockReporter.Setup(x => x.SubmitAsync(envelope, It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
-            .Callback<Envelope, IProgress<double>?, CancellationToken>((_, _, token) =>
+        var tcs = new TaskCompletionSource<UploadError[]>();
+        mockReporter.Setup(x => x.SubmitAsync(envelope, It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
+            .Callback<Envelope, IProgress<TransferProgress>?, CancellationToken>((_, _, token) =>
             {
                 capturedToken = token;
                 token.Register(() => tcs.TrySetCanceled(token));
@@ -546,6 +546,40 @@ public class FooterViewModelTests
         {
             // Expected.
         }
+    }
+
+    [Test]
+    public async Task Submit_WithUploadError_ShowsErrorAndDisablesSubmit()
+    {
+        // Arrange
+        var envelope = new Envelope(
+            new JsonObject { ["dsn"] = "https://foo@bar.com/123" },
+            new List<EnvelopeItem>()
+        );
+        var item = EnvelopeItem.CreateAttachment("large.bin", [0x01]);
+        envelope.AddItem(item);
+        var mockReporter = MockReporter();
+        mockReporter.Setup(x => x.SubmitAsync(envelope, It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new UploadError(item, new HttpRequestException("Upload declined"))]);
+        var mockWindow = new Mock<IWindowService>();
+
+        var viewModel = new FooterViewModel(mockReporter.Object, mockWindow.Object)
+        {
+            Envelope = envelope
+        };
+        await viewModel.SubmitCommand.CanExecute.FirstAsync();
+
+        // Act
+        await viewModel.SubmitCommand.Execute();
+        var canSubmit = await viewModel.SubmitCommand.CanExecute.FirstAsync();
+
+        // Assert
+        Assert.That(viewModel.Status, Is.EqualTo(FooterStatus.Error));
+        Assert.That(viewModel.ErrorMessage, Is.EqualTo("Upload declined"));
+        Assert.That(canSubmit, Is.False);
+        Assert.That(envelope.TryGetAttachments().Single().UploadError, Is.EqualTo("Upload declined"));
+        mockWindow.Verify(x => x.SetClosable(true), Times.Once);
+        mockWindow.Verify(x => x.Close(), Times.Never);
     }
 
     private static Mock<ICrashReporter> MockReporter(ICacheService? cache = null, AppConfig? config = null)

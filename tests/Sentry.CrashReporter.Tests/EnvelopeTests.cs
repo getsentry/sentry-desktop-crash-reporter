@@ -1,5 +1,7 @@
 namespace Sentry.CrashReporter.Tests;
 
+using Path = System.IO.Path;
+
 public class EnvelopeTests
 {
     [Test]
@@ -405,6 +407,96 @@ public class EnvelopeTests
         envelope.SetPayload(item, Encoding.UTF8.GetBytes("""{"level":"fatal"}"""));
 
         fired.Should().Be(1);
+    }
+
+    [Test]
+    public void CreateAttachmentRef_BuildsExpectedHeader()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "large.iso");
+        var item = EnvelopeItem.CreateAttachmentRef(path, 4_600_000_000);
+
+        item.TryGetType().Should().Be("attachment");
+        item.TryGetHeader("filename").Should().Be("large.iso");
+        item.TryGetHeader("content_type").Should().Be("application/vnd.sentry.attachment-ref+json");
+        item.Header["length"]!.GetValue<int>().Should().Be(item.Payload.Length);
+        item.IsAttachmentRef.Should().BeTrue();
+        item.Size.Should().Be(4_600_000_000);
+        item.TryGetAttachmentRefPath().Should().Be(path);
+    }
+
+    [Test]
+    public void TryGetAttachmentRefPath_WithBareFilename_ResolvesNextToEnvelope()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "external");
+        var envelope = new Envelope(new JsonObject(), [EnvelopeItem.CreateAttachmentRef("large.bin", 1)])
+        {
+            FilePath = Path.Combine(directory, "c993afb6-b4ac-48a6-b61b-2558e601d65d.envelope")
+        };
+
+        envelope.TryGetAttachmentRefPath(envelope.Items[0]).Should().Be(Path.Combine(directory, "large.bin"));
+    }
+
+    [Test]
+    public void TryGetAttachmentRefPath_WithAbsolutePath_ReturnsPath()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "large.bin");
+        var envelope = new Envelope(new JsonObject(), [EnvelopeItem.CreateAttachmentRef(path, 1)]);
+
+        envelope.TryGetAttachmentRefPath(envelope.Items[0]).Should().Be(path);
+    }
+
+    [Test]
+    public async Task TryGetAttachmentRefPath_WithAbsolutePathFromFile_ReturnsNull()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "large.bin");
+        var source = new Envelope(new JsonObject(), [EnvelopeItem.CreateAttachmentRef(path, 1)]);
+        using var stream = new MemoryStream();
+        await source.SerializeAsync(stream);
+        stream.Position = 0;
+
+        var envelope = await Envelope.DeserializeAsync(stream);
+
+        envelope.TryGetAttachmentRefPath(envelope.Items[0]).Should().BeNull();
+    }
+
+    [Test]
+    [TestCase("../large.bin")]
+    [TestCase("sub/large.bin")]
+    public void TryGetAttachmentRefPath_WithRelativePath_ReturnsNull(string path)
+    {
+        var envelope = new Envelope(new JsonObject(), [EnvelopeItem.CreateAttachmentRef(path, 1)])
+        {
+            FilePath = Path.Combine(Path.GetTempPath(), "c993afb6-b4ac-48a6-b61b-2558e601d65d.envelope")
+        };
+
+        envelope.TryGetAttachmentRefPath(envelope.Items[0]).Should().BeNull();
+    }
+
+    [Test]
+    public void TrySplitGpuCrash_WithAttachmentRef_ResolvesNextToSourceEnvelope()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "external");
+        var envelope = CreateGpuCrashEnvelope("event.nv_gpudmp", "event.nv_shader_debug");
+        envelope.AddItem(EnvelopeItem.CreateAttachmentRef("large.nv-gpudmp", 1));
+        envelope.FilePath = Path.Combine(directory, "c993afb6-b4ac-48a6-b61b-2558e601d65d.envelope");
+
+        var gpuCrash = envelope.TrySplitGpuCrash()!.GpuCrash;
+        var item = gpuCrash.Items.Single(i => i.IsAttachmentRef);
+
+        gpuCrash.TryGetAttachmentRefPath(item).Should().Be(Path.Combine(directory, "large.nv-gpudmp"));
+    }
+
+    [Test]
+    public void TryGetAttachments_WithAttachmentRef_ReturnsSizeAndPath()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "large.iso");
+        var envelope = new Envelope(new JsonObject(), [EnvelopeItem.CreateAttachmentRef(path, 4_600_000_000)]);
+
+        var attachment = envelope.TryGetAttachments().Single();
+
+        attachment.Filename.Should().Be("large.iso");
+        attachment.Size.Should().Be(4_600_000_000);
+        attachment.Path.Should().Be(path);
     }
 
     private static Envelope CreateGpuCrashEnvelope(string gpuDumpType, string shaderDebugType)

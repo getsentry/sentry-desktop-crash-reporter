@@ -27,12 +27,17 @@ public partial class AttachmentViewModel : ReactiveObject
             .ToProperty(this, x => x.Attachments);
 
         _canAdd = this.WhenAnyValue(x => x.Envelope).Select(env => env is not null);
+        AddCommand.ThrownExceptions.Subscribe(e => this.Log().LogWarning(e, "Failed to add attachments."));
     }
 
     public async Task Launch(Attachment attachment)
     {
-        string filePath = Path.Combine(Path.GetTempPath(), attachment.Filename);
-        await File.WriteAllBytesAsync(filePath, attachment.Data);
+        var filePath = attachment.Path;
+        if (filePath is null)
+        {
+            filePath = Path.Combine(Path.GetTempPath(), attachment.Filename);
+            await File.WriteAllBytesAsync(filePath, attachment.Data);
+        }
         await Launcher.LaunchUriAsync(new Uri(filePath, UriKind.Absolute));
     }
 
@@ -52,10 +57,10 @@ public partial class AttachmentViewModel : ReactiveObject
         {
             return;
         }
-        var files = await _filePicker.PickFilesAsync();
-        foreach (var (name, bytes) in files)
+        var items = await _filePicker.PickFilesAsync();
+        foreach (var item in items)
         {
-            Envelope.AddItem(EnvelopeItem.CreateAttachment(name, bytes));
+            Envelope.AddItem(item);
         }
     }
 }

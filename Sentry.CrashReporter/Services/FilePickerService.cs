@@ -4,12 +4,15 @@ namespace Sentry.CrashReporter.Services;
 
 public interface IFilePickerService
 {
-    Task<IReadOnlyList<(string Name, byte[] Data)>> PickFilesAsync();
+    Task<IReadOnlyList<EnvelopeItem>> PickFilesAsync();
 }
 
 public class FilePickerService : IFilePickerService
 {
-    public async Task<IReadOnlyList<(string Name, byte[] Data)>> PickFilesAsync()
+    // https://develop.sentry.dev/sdk/telemetry/attachments/upload/
+    private const long LargeAttachmentSize = 100 * 1024 * 1024;
+
+    public async Task<IReadOnlyList<EnvelopeItem>> PickFilesAsync()
     {
         var picker = new FileOpenPicker { ViewMode = PickerViewMode.List };
         picker.FileTypeFilter.Add("*");
@@ -22,21 +25,28 @@ public class FilePickerService : IFilePickerService
         // TODO: remove (https://github.com/unoplatform/uno/issues/23071)
         catch (AccessViolationException)
         {
-            return Array.Empty<(string, byte[])>();
+            return Array.Empty<EnvelopeItem>();
         }
 
         if (files is null || files.Count == 0)
         {
-            return Array.Empty<(string, byte[])>();
+            return Array.Empty<EnvelopeItem>();
         }
 
-        var result = new List<(string Name, byte[] Data)>(files.Count);
+        var result = new List<EnvelopeItem>(files.Count);
         foreach (var file in files)
         {
+            var length = new FileInfo(file.Path).Length;
+            if (length >= LargeAttachmentSize)
+            {
+                result.Add(EnvelopeItem.CreateAttachmentRef(file.Path, length));
+                continue;
+            }
+
             await using var stream = await file.OpenStreamForReadAsync();
             using var ms = new MemoryStream();
             await stream.CopyToAsync(ms);
-            result.Add((file.Name, ms.ToArray()));
+            result.Add(EnvelopeItem.CreateAttachment(file.Name, ms.ToArray()));
         }
         return result;
     }

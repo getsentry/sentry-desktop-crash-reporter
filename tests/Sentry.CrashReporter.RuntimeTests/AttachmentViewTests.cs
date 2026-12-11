@@ -57,9 +57,9 @@ public class AttachmentViewTests : RuntimeTestBase
         var envelope = new Envelope(new JsonObject(), Array.Empty<EnvelopeItem>());
         var mockRuntime = MockRuntime(envelope);
         mockRuntime.FilePicker.Setup(p => p.PickFilesAsync())
-            .ReturnsAsync(new List<(string Name, byte[] Data)>
+            .ReturnsAsync(new List<EnvelopeItem>
             {
-                ("picked.txt", System.Text.Encoding.UTF8.GetBytes("hello")),
+                EnvelopeItem.CreateAttachment("picked.txt", System.Text.Encoding.UTF8.GetBytes("hello")),
             });
 
         // Act
@@ -181,9 +181,9 @@ public class AttachmentViewTests : RuntimeTestBase
         var envelope = new Envelope(new JsonObject(), Array.Empty<EnvelopeItem>());
         var mockRuntime = MockRuntime(envelope);
         mockRuntime.FilePicker.Setup(p => p.PickFilesAsync())
-            .ReturnsAsync(new List<(string Name, byte[] Data)>
+            .ReturnsAsync(new List<EnvelopeItem>
             {
-                ("picked.txt", System.Text.Encoding.UTF8.GetBytes("hello")),
+                EnvelopeItem.CreateAttachment("picked.txt", System.Text.Encoding.UTF8.GetBytes("hello")),
             });
         var view = new AttachmentView().Envelope(envelope);
         await LoadTestContent(view);

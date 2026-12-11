@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Sentry.CrashReporter.Controls;
+using Sentry.CrashReporter.Converters;
 using Sentry.CrashReporter.Extensions;
 using Sentry.CrashReporter.Services;
 using Sentry.CrashReporter.ViewModels;
@@ -291,7 +292,8 @@ public sealed class FooterView : ReactiveUserControl<FooterViewModel>
                     .Width(20)
                     .Height(20))
                 .IsTextSelectionEnabled(false)
-                .Text("Please wait. Submitting the report..."),
+                .VerticalAlignment(VerticalAlignment.Center)
+                .Text(x => x.Binding(() => vm.Transfer).Convert(FormatTransfer)),
             FooterStatus.Error => new IconLabel(FA.CircleExclamation)
                 .TextWrapping(TextWrapping.Wrap)
                 .VerticalAlignment(VerticalAlignment.Center)
@@ -301,4 +303,10 @@ public sealed class FooterView : ReactiveUserControl<FooterViewModel>
                 .Visibility(Visibility.Collapsed),
         };
     }
+
+    private static string FormatTransfer(TransferProgress? transfer) =>
+        transfer is { } t
+            ? $"Please wait. Submitting the report... {t.Index + 1}/{t.Count} " +
+              $"({FileSizeConverter.Format(t.Transferred)} / {FileSizeConverter.Format(t.Length)})"
+            : "Please wait. Submitting the report...";
 }

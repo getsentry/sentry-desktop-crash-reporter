@@ -142,12 +142,12 @@ internal class AttachmentGrid : DataGrid
         {
             Header = "Filename",
             Width = new DataGridLength(1, DataGridLengthUnitType.Star),
-            CellTemplate = DataTemplateHelpers.DataTemplate(() =>
+            CellTemplate = DataTemplateHelpers.DataTemplate(() => CreateCell(() =>
                 new TextBlock()
                     .WithSourceCodePro()
                     .Margin(new Thickness(8, 0))
                     .VerticalAlignment(VerticalAlignment.Center)
-                    .Text(x => x.Binding("Filename")))
+                    .Text(x => x.Binding("Filename"))))
         });
 
         Columns.Add(new DataGridTemplateColumn
@@ -155,14 +155,24 @@ internal class AttachmentGrid : DataGrid
             Header = "Size",
             MinWidth = 120,
             Width = DataGridLength.Auto,
-            CellTemplate = DataTemplateHelpers.DataTemplate(() =>
+            CellTemplate = DataTemplateHelpers.DataTemplate(() => CreateCell(() =>
                 new TextBlock()
                     .WithSourceCodePro()
                     .Margin(new Thickness(8, 0))
                     .VerticalAlignment(VerticalAlignment.Center)
-                    .Text(x => x.Binding("Data.Length").Converter(new FileSizeConverter())))
+                    .Text(x => x.Binding("Size").Converter(new FileSizeConverter()))))
         });
     }
+
+    // An attachment that failed to upload is shown in the error color, with the error as a tooltip
+    private static Grid CreateCell(Func<TextBlock> text) =>
+        new Grid().Children(
+            text().Visibility(x => x.Binding("UploadError")
+                .Convert<string?>(e => e is null ? Visibility.Visible : Visibility.Collapsed)),
+            text().Foreground(ThemeResource.Get<Brush>("SystemErrorTextColor"))
+                .ToolTipService(x => x.ToolTip(t => t.Binding("UploadError")))
+                .Visibility(x => x.Binding("UploadError")
+                    .Convert<string?>(e => e is null ? Visibility.Collapsed : Visibility.Visible)));
 
     private void TryAutoBind()
     {

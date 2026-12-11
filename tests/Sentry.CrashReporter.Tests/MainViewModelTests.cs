@@ -402,6 +402,22 @@ public class MainViewModelTests
         Assert.That(viewModel.AttachmentCount, Is.EqualTo(0));
     }
 
+    [Test]
+    public void MainViewModel_HasUploadError()
+    {
+        // Arrange
+        var attachment = EnvelopeItem.CreateAttachment("a.bin", [0x01]);
+        var envelope = new Envelope(new JsonObject(), [attachment]);
+        var viewModel = CreateViewModel(envelope);
+        Assert.That(viewModel.HasUploadError, Is.False);
+
+        // Act
+        envelope.SetUploadError(attachment, "Upload declined");
+
+        // Assert
+        Assert.That(viewModel.HasUploadError, Is.True);
+    }
+
     private static MainViewModel CreateViewModel(Envelope envelope)
     {
         var mockReporter = new Mock<ICrashReporter>();

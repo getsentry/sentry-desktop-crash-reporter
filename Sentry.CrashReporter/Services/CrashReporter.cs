@@ -11,7 +11,8 @@ public interface ICrashReporter
     CacheKeep EffectiveCacheKeep { get; }
     public Task<Envelope?> LoadAsync(CancellationToken cancellationToken = default);
     public Task CacheAsync(Envelope envelope, CancellationToken cancellationToken = default);
-    public Task SubmitAsync(Envelope envelope, IProgress<double>? progress = null, CancellationToken cancellationToken = default);
+    // returns the attachments that failed to upload, the report is sent without them
+    public Task<UploadError[]> SubmitAsync(Envelope envelope, IProgress<TransferProgress>? progress = null, CancellationToken cancellationToken = default);
     public void UpdateFeedback(Feedback? feedback);
 }
 
@@ -46,7 +47,7 @@ public class CrashReporter(
         return envelope;
     }
 
-    public async Task SubmitAsync(Envelope envelope, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    public async Task<UploadError[]> SubmitAsync(Envelope envelope, IProgress<TransferProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         var dsn = envelope.TryGetDsn()
                   ?? throw new InvalidOperationException("Envelope does not contain a valid DSN.");
@@ -64,15 +65,16 @@ public class CrashReporter(
         }
         var gpuCrash = split?.GpuCrash ?? _pendingGpuCrashEnvelope;
 
-        var crashSize = GetSize(crash);
-        var totalSize = crashSize + GetSize(gpuCrash);
-        var crashShare = totalSize > 0 ? (double)crashSize / totalSize : 1;
+        var crashCount = crash is null ? 0 : SentryClient.GetTransferCount(crash);
+        var count = crashCount + (gpuCrash is null ? 0 : SentryClient.GetTransferCount(gpuCrash));
 
         string? cachedEnvelopePath = null;
+        var uploadErrors = new List<UploadError>();
         if (crash is not null)
         {
-            cachedEnvelopePath = await SubmitEnvelopeAsync(dsn, envelope, crash,
-                ScaleProgress(progress, 0, crashShare), deleteEnvelope: split is null, cancellationToken);
+            (cachedEnvelopePath, var errors) = await SubmitEnvelopeAsync(dsn, envelope, crash,
+                IndexProgress(progress, 0, count), deleteEnvelope: split is null, cancellationToken);
+            uploadErrors.AddRange(errors);
             _pendingGpuCrashEnvelope = split?.GpuCrash;
         }
 
@@ -80,8 +82,9 @@ public class CrashReporter(
         {
             try
             {
-                await SubmitEnvelopeAsync(dsn, pending, pending,
-                    ScaleProgress(progress, crashShare, 1 - crashShare), deleteEnvelope: true, cancellationToken);
+                var (_, errors) = await SubmitEnvelopeAsync(dsn, pending, pending,
+                    IndexProgress(progress, crashCount, count), deleteEnvelope: true, cancellationToken);
+                uploadErrors.AddRange(errors);
                 _pendingGpuCrashEnvelope = null;
             }
             finally
@@ -115,6 +118,8 @@ public class CrashReporter(
             );
             await _client.SubmitEnvelopeAsync(dsn, feedback, null, cancellationToken);
         }
+
+        return [.. uploadErrors];
     }
 
     public void UpdateFeedback(Feedback? feedback)
@@ -165,6 +170,7 @@ public class CrashReporter(
                 return;
             }
 
+            MoveAttachmentRefSiblings(envelope, cacheDir);
             var minidumps = GetMinidumps(envelope);
             if (minidumps.Count == 0 && TryMoveEnvelope(envelope, envelopePath))
             {
@@ -212,6 +218,8 @@ public class CrashReporter(
                 return envelopePath;
             }
 
+            MoveAttachmentRefSiblings(envelope, cacheDir);
+
             await WriteCachedEnvelopeAsync(envelope, envelopePath, minidumps, cancellationToken);
             return envelopePath;
         }
@@ -222,25 +230,25 @@ public class CrashReporter(
         }
     }
 
-    private async Task<string?> SubmitEnvelopeAsync(
+    private async Task<(string?, UploadError[])> SubmitEnvelopeAsync(
         string dsn,
         Envelope envelope,
         Envelope payload,
-        IProgress<double>? progress,
+        IProgress<TransferProgress>? progress,
         bool deleteEnvelope,
         CancellationToken cancellationToken)
     {
         _submittingEnvelope = envelope;
         try
         {
-            await _client.SubmitEnvelopeAsync(dsn, payload, progress, cancellationToken);
+            var uploadErrors = await _client.SubmitEnvelopeAsync(dsn, payload, progress, cancellationToken);
             var cachedEnvelopePath = await CacheAsync(payload, EffectiveCacheKeep, cancellationToken);
             _submittedEnvelopes.Add(envelope);
             if (deleteEnvelope)
             {
                 DeleteEnvelope(envelope, cachedEnvelopePath);
             }
-            return cachedEnvelopePath;
+            return (cachedEnvelopePath, uploadErrors);
         }
         catch (Exception)
         {
@@ -257,16 +265,34 @@ public class CrashReporter(
         }
     }
 
-    private static long GetSize(Envelope? envelope) =>
-        envelope?.Items.Sum(item => (long)item.Payload.Length) ?? 0;
-
-    private static IProgress<double>? ScaleProgress(IProgress<double>? progress, double offset, double scale) =>
-        progress is null ? null : new ScaledProgress(progress, offset, scale);
+    // numbers the transfers of the crash and GPU crash envelopes as one submission
+    private static IProgress<TransferProgress>? IndexProgress(IProgress<TransferProgress>? progress, int offset, int count) =>
+        progress is null ? null : new IndexedProgress(progress, offset, count);
 
     private static List<EnvelopeItem> GetMinidumps(Envelope envelope) =>
         envelope.Items
-            .Where(item => item.TryGetHeader("attachment_type") == "event.minidump")
+            .Where(item => item.TryGetHeader("attachment_type") == "event.minidump" && !item.IsAttachmentRef)
             .ToList();
+
+    // attachment-refs with a bare filename refer to files next to the envelope
+    private static List<string> GetAttachmentRefSiblings(Envelope envelope) =>
+        envelope.Items
+            .Where(item => item.TryGetAttachmentRefPath() is { } path && System.IO.Path.GetFileName(path) == path)
+            .Select(envelope.TryGetAttachmentRefPath)
+            .OfType<string>()
+            .ToList();
+
+    private static void MoveAttachmentRefSiblings(Envelope envelope, string directory)
+    {
+        foreach (var siblingPath in GetAttachmentRefSiblings(envelope))
+        {
+            var targetPath = System.IO.Path.Combine(directory, System.IO.Path.GetFileName(siblingPath));
+            if (File.Exists(siblingPath) && !File.Exists(targetPath))
+            {
+                File.Move(siblingPath, targetPath);
+            }
+        }
+    }
 
     private static async Task WriteMinidumpsAsync(
         string cacheDir,
@@ -378,6 +404,8 @@ public class CrashReporter(
             return true;
         }
 
+        var attachmentRefSiblings = GetAttachmentRefSiblings(envelope);
+
         if (File.Exists(envelopePath))
         {
             try
@@ -394,6 +422,11 @@ public class CrashReporter(
         else
         {
             envelope.FilePath = null;
+        }
+
+        foreach (var siblingPath in attachmentRefSiblings)
+        {
+            DeleteEnvelopeSibling(siblingPath);
         }
 
         var directory = System.IO.Path.GetDirectoryName(envelopePath);
@@ -478,8 +511,10 @@ public class CrashReporter(
         return new Feedback(name, email, message ?? string.Empty);
     }
 
-    private sealed class ScaledProgress(IProgress<double> progress, double offset, double scale) : IProgress<double>
+    private sealed class IndexedProgress(IProgress<TransferProgress> progress, int offset, int count)
+        : IProgress<TransferProgress>
     {
-        public void Report(double value) => progress.Report(offset + value * scale);
+        public void Report(TransferProgress value) =>
+            progress.Report(value with { Index = offset + value.Index, Count = count });
     }
 }

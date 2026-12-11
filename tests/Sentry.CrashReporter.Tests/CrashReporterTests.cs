@@ -1,6 +1,9 @@
 namespace Sentry.CrashReporter.Tests;
 
 using Microsoft.Extensions.DependencyInjection;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
+using WireMock.Server;
 using Path = System.IO.Path;
 
 public class CrashReporterTests
@@ -65,7 +68,7 @@ public class CrashReporterTests
             Assert.That(envelope, Is.Not.Null);
             client.Verify(c => c.SubmitEnvelopeAsync(It.IsAny<string>(),
                 envelope!,
-                It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()),
+                It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()),
                 Times.Once);
         }
         finally
@@ -283,7 +286,7 @@ public class CrashReporterTests
     {
         // Arrange
         var client = new Mock<ISentryClient>();
-        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
+        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("upload failed"));
 
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
@@ -314,7 +317,7 @@ public class CrashReporterTests
     {
         // Arrange
         var client = new Mock<ISentryClient>();
-        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
+        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new OperationCanceledException("upload canceled"));
 
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
@@ -348,7 +351,7 @@ public class CrashReporterTests
     {
         // Arrange
         var client = new Mock<ISentryClient>();
-        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
+        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("send failed"));
 
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
@@ -366,7 +369,7 @@ public class CrashReporterTests
             secondException?.Message.Should().Be("send failed");
             Directory.GetFiles(cacheDir, "*.envelope").Should().HaveCount(1);
             Directory.GetFiles(cacheDir, "*.dmp").Should().HaveCount(1);
-            client.Verify(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), envelope, It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()),
+            client.Verify(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), envelope, It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()),
                 Times.Exactly(2));
         }
         finally
@@ -386,9 +389,9 @@ public class CrashReporterTests
         client.SetupSequence(c => c.SubmitEnvelopeAsync(
                 It.IsAny<string>(),
                 It.IsAny<Envelope>(),
-                It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
+                It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("upload failed"))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync([]);
 
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
         var cacheDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, Guid.NewGuid().ToString("N"));
@@ -424,9 +427,9 @@ public class CrashReporterTests
         client.SetupSequence(c => c.SubmitEnvelopeAsync(
                 It.IsAny<string>(),
                 It.IsAny<Envelope>(),
-                It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
+                It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("upload failed"))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync([]);
 
         var cacheKeep = new MemoryCacheService(CacheKeep.Always);
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object, cacheKeep);
@@ -564,8 +567,8 @@ public class CrashReporterTests
     {
         // Arrange
         var client = new Mock<ISentryClient>();
-        var submitCompletion = new TaskCompletionSource();
-        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
+        var submitCompletion = new TaskCompletionSource<UploadError[]>();
+        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .Returns(submitCompletion.Task);
 
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
@@ -577,7 +580,7 @@ public class CrashReporterTests
         {
             // Act
             await reporter.CacheAsync(envelope);
-            submitCompletion.SetResult();
+            submitCompletion.SetResult([]);
             await submitTask;
 
             // Assert
@@ -587,7 +590,7 @@ public class CrashReporterTests
         {
             if (!submitCompletion.Task.IsCompleted)
             {
-                submitCompletion.SetResult();
+                submitCompletion.SetResult([]);
                 await submitTask;
             }
 
@@ -670,8 +673,8 @@ public class CrashReporterTests
         client.SetupSequence(c => c.SubmitEnvelopeAsync(
                 It.IsAny<string>(),
                 It.IsAny<Envelope>(),
-                It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask)
+                It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([])
             .ThrowsAsync(new HttpRequestException("feedback failed"));
 
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
@@ -708,8 +711,8 @@ public class CrashReporterTests
         var file = await CopyFixtureAsync(filePath, tempDir);
         var reporter = new Services.CrashReporter(file, client.Object);
         var submittedEnvelopes = new List<Envelope>();
-        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
-            .Callback<string, Envelope, IProgress<double>?, CancellationToken>((_, e, _, _) => submittedEnvelopes.Add(e));
+        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
+            .Callback<string, Envelope, IProgress<TransferProgress>?, CancellationToken>((_, e, _, _) => submittedEnvelopes.Add(e));
         var feedback = new Feedback("John Doe", "john.doe@example.com", "It crashed!");
 
         try
@@ -750,8 +753,8 @@ public class CrashReporterTests
         // Arrange
         var client = new Mock<ISentryClient>();
         var submittedEnvelopes = new List<Envelope>();
-        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
-            .Callback<string, Envelope, IProgress<double>?, CancellationToken>((_, e, _, _) => submittedEnvelopes.Add(e));
+        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
+            .Callback<string, Envelope, IProgress<TransferProgress>?, CancellationToken>((_, e, _, _) => submittedEnvelopes.Add(e));
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
         reporter.UpdateFeedback(new Feedback("John Doe", "john.doe@example.com", "It crashed!"));
         var envelope = CreateGpuCrashEnvelope();
@@ -776,7 +779,7 @@ public class CrashReporterTests
     {
         // Arrange
         var client = new Mock<ISentryClient>();
-        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
+        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("upload failed"));
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
         var cacheDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, Guid.NewGuid().ToString("N"));
@@ -788,7 +791,7 @@ public class CrashReporterTests
             await Assert.ThrowsAsync<HttpRequestException>(() => reporter.SubmitAsync(envelope));
 
             // Assert
-            client.Verify(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()),
+            client.Verify(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()),
                 Times.Once);
             Directory.GetFiles(cacheDir, "*.envelope").Should().ContainSingle();
             await using var file = File.OpenRead(Path.Combine(cacheDir, "c993afb6-b4ac-48a6-b61b-2558e601d65d.envelope"));
@@ -811,13 +814,13 @@ public class CrashReporterTests
         // Arrange
         var client = new Mock<ISentryClient>();
         var submittedEnvelopes = new List<Envelope>();
-        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
-            .Returns<string, Envelope, IProgress<double>?, CancellationToken>((_, e, _, _) =>
+        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
+            .Returns<string, Envelope, IProgress<TransferProgress>?, CancellationToken>((_, e, _, _) =>
             {
                 submittedEnvelopes.Add(e);
                 return submittedEnvelopes.Count == 2
-                    ? Task.FromException(new HttpRequestException("upload failed"))
-                    : Task.CompletedTask;
+                    ? Task.FromException<UploadError[]>(new HttpRequestException("upload failed"))
+                    : Task.FromResult<UploadError[]>([]);
             });
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
         var cacheDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, Guid.NewGuid().ToString("N"));
@@ -856,8 +859,8 @@ public class CrashReporterTests
         var tempDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, Guid.NewGuid().ToString("N"));
         var sourcePath = Path.Combine(tempDir, "source.envelope");
         var sourceExists = new List<bool>();
-        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
-            .Callback<string, Envelope, IProgress<double>?, CancellationToken>((_, _, _, _) => sourceExists.Add(File.Exists(sourcePath)));
+        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
+            .Callback<string, Envelope, IProgress<TransferProgress>?, CancellationToken>((_, _, _, _) => sourceExists.Add(File.Exists(sourcePath)));
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
         var envelope = CreateGpuCrashEnvelope();
         await WriteSourceEnvelopeAsync(envelope, sourcePath);
@@ -881,16 +884,15 @@ public class CrashReporterTests
     }
 
     [Test]
-    public async Task SubmitAsync_WithGpuCrash_ReportsProgressAcrossBothEnvelopes()
+    public async Task SubmitAsync_WithGpuCrash_NumbersTransfersAcrossBothEnvelopes()
     {
         // Arrange
         var client = new Mock<ISentryClient>();
-        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
-            .Callback<string, Envelope, IProgress<double>?, CancellationToken>((_, _, p, _) =>
+        client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
+            .Callback<string, Envelope, IProgress<TransferProgress>?, CancellationToken>((_, _, p, _) =>
             {
-                p?.Report(0);
-                p?.Report(0.5);
-                p?.Report(1);
+                p?.Report(new TransferProgress(0, 1, 0, 10));
+                p?.Report(new TransferProgress(0, 1, 10, 10));
             });
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
         var envelope = CreateGpuCrashEnvelope();
@@ -900,17 +902,17 @@ public class CrashReporterTests
         await reporter.SubmitAsync(envelope, progress);
 
         // Assert
-        progress.Values.Should().HaveCount(6);
-        progress.Values.Should().BeInAscendingOrder();
-        progress.Values[0].Should().Be(0);
-        progress.Values[2].Should().BeGreaterThan(0).And.BeLessThan(1);
-        progress.Values[5].Should().BeApproximately(1, 1e-9);
+        progress.Values.Should().Equal(
+            new TransferProgress(0, 2, 0, 10),
+            new TransferProgress(0, 2, 10, 10),
+            new TransferProgress(1, 2, 0, 10),
+            new TransferProgress(1, 2, 10, 10));
     }
 
-    private sealed class ListProgress : IProgress<double>
+    private sealed class ListProgress : IProgress<TransferProgress>
     {
-        public List<double> Values { get; } = [];
-        public void Report(double value) => Values.Add(value);
+        public List<TransferProgress> Values { get; } = [];
+        public void Report(TransferProgress value) => Values.Add(value);
     }
 
     [Test]
@@ -928,6 +930,259 @@ public class CrashReporterTests
 
         // Assert
         Assert.That(ex?.Message, Does.Match(@"\bDSN\b"));
+    }
+
+    [Test]
+    public async Task CacheAsync_WithMinidumpAttachmentRef_MovesMinidump()
+    {
+        // Arrange
+        var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, new Mock<ISentryClient>().Object);
+        var rootDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, Guid.NewGuid().ToString("N"));
+        var sourcePath = Path.Combine(rootDir, "external", "c993afb6-b4ac-48a6-b61b-2558e601d65d.envelope");
+        var sourceMinidumpPath = Path.Combine(rootDir, "external", "c993afb6-b4ac-48a6-b61b-2558e601d65d.dmp");
+        var cacheDir = Path.Combine(rootDir, "cache");
+        var envelopePath = Path.Combine(cacheDir, "c993afb6-b4ac-48a6-b61b-2558e601d65d.envelope");
+        var minidumpPath = Path.Combine(cacheDir, "c993afb6-b4ac-48a6-b61b-2558e601d65d.dmp");
+        var envelope = CreateCrashEnvelopeWithoutMinidump(cacheDir);
+        envelope.AddItem(CreateMinidumpAttachmentRef(Path.GetFileName(sourceMinidumpPath)));
+        await WriteSourceEnvelopeAsync(envelope, sourcePath);
+        await File.WriteAllBytesAsync(sourceMinidumpPath, [0x01, 0x02, 0x03]);
+
+        try
+        {
+            // Act
+            await reporter.CacheAsync(envelope);
+
+            // Assert
+            File.Exists(sourcePath).Should().BeFalse();
+            File.Exists(sourceMinidumpPath).Should().BeFalse();
+            File.Exists(envelopePath).Should().BeTrue();
+            (await File.ReadAllBytesAsync(minidumpPath)).Should().Equal([0x01, 0x02, 0x03]);
+            envelope.TryGetAttachmentRefPath(envelope.Items.Single(i => i.IsAttachmentRef)).Should().Be(minidumpPath);
+        }
+        finally
+        {
+            if (Directory.Exists(rootDir))
+            {
+                Directory.Delete(rootDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task CacheAsync_WithAttachmentRefAndMinidump_MovesAttachmentRef()
+    {
+        // Arrange
+        var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, new Mock<ISentryClient>().Object);
+        var rootDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, Guid.NewGuid().ToString("N"));
+        var sourcePath = Path.Combine(rootDir, "external", "c993afb6-b4ac-48a6-b61b-2558e601d65d.envelope");
+        var sourceRefPath = Path.Combine(rootDir, "external", "c993afb6-b4ac-48a6-b61b-2558e601d65d-large.bin");
+        var cacheDir = Path.Combine(rootDir, "cache");
+        var cacheRefPath = Path.Combine(cacheDir, "c993afb6-b4ac-48a6-b61b-2558e601d65d-large.bin");
+        var envelope = CreateCrashEnvelope(cacheDir, [0x01, 0x02, 0x03]);
+        envelope.AddItem(EnvelopeItem.CreateAttachmentRef(Path.GetFileName(sourceRefPath), 1));
+        await WriteSourceEnvelopeAsync(envelope, sourcePath);
+        await File.WriteAllBytesAsync(sourceRefPath, [0x04]);
+
+        try
+        {
+            // Act
+            await reporter.CacheAsync(envelope);
+
+            // Assert
+            File.Exists(sourcePath).Should().BeFalse();
+            File.Exists(sourceRefPath).Should().BeFalse();
+            (await File.ReadAllBytesAsync(cacheRefPath)).Should().Equal([0x04]);
+            (await File.ReadAllBytesAsync(Path.Combine(cacheDir, "c993afb6-b4ac-48a6-b61b-2558e601d65d.dmp")))
+                .Should().Equal([0x01, 0x02, 0x03]);
+        }
+        finally
+        {
+            if (Directory.Exists(rootDir))
+            {
+                Directory.Delete(rootDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task SubmitAsync_WithCacheKeepAlways_MovesAttachmentRef()
+    {
+        // Arrange
+        var cacheKeep = new MemoryCacheService(CacheKeep.Always);
+        var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, new Mock<ISentryClient>().Object, cacheKeep);
+        var rootDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, Guid.NewGuid().ToString("N"));
+        var sourcePath = Path.Combine(rootDir, "external", "c993afb6-b4ac-48a6-b61b-2558e601d65d.envelope");
+        var sourceMinidumpPath = Path.Combine(rootDir, "external", "c993afb6-b4ac-48a6-b61b-2558e601d65d.dmp");
+        var cacheDir = Path.Combine(rootDir, "cache");
+        var envelope = CreateCrashEnvelopeWithoutMinidump(cacheDir);
+        envelope.AddItem(CreateMinidumpAttachmentRef(Path.GetFileName(sourceMinidumpPath)));
+        await WriteSourceEnvelopeAsync(envelope, sourcePath);
+        await File.WriteAllBytesAsync(sourceMinidumpPath, [0x01, 0x02, 0x03]);
+
+        try
+        {
+            // Act
+            await reporter.SubmitAsync(envelope);
+
+            // Assert
+            File.Exists(sourcePath).Should().BeFalse();
+            File.Exists(sourceMinidumpPath).Should().BeFalse();
+            File.Exists(Path.Combine(cacheDir, "c993afb6-b4ac-48a6-b61b-2558e601d65d.envelope")).Should().BeTrue();
+            (await File.ReadAllBytesAsync(Path.Combine(cacheDir, "c993afb6-b4ac-48a6-b61b-2558e601d65d.dmp")))
+                .Should().Equal([0x01, 0x02, 0x03]);
+        }
+        finally
+        {
+            if (Directory.Exists(rootDir))
+            {
+                Directory.Delete(rootDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task SubmitAsync_WhenCrashEnvelopeSubmitSucceeds_DeletesAttachmentRefOnly()
+    {
+        // Arrange
+        var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, new Mock<ISentryClient>().Object);
+        var rootDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, Guid.NewGuid().ToString("N"));
+        var sourcePath = Path.Combine(rootDir, "external", "c993afb6-b4ac-48a6-b61b-2558e601d65d.envelope");
+        var sourceMinidumpPath = Path.Combine(rootDir, "external", "c993afb6-b4ac-48a6-b61b-2558e601d65d.dmp");
+        var pickedPath = Path.Combine(rootDir, "picked.iso");
+        var envelope = CreateCrashEnvelopeWithoutMinidump();
+        envelope.AddItem(CreateMinidumpAttachmentRef(Path.GetFileName(sourceMinidumpPath)));
+        envelope.AddItem(EnvelopeItem.CreateAttachmentRef(pickedPath, 1));
+        await WriteSourceEnvelopeAsync(envelope, sourcePath);
+        await File.WriteAllBytesAsync(sourceMinidumpPath, [0x01]);
+        await File.WriteAllBytesAsync(pickedPath, [0x02]);
+
+        try
+        {
+            // Act
+            await reporter.SubmitAsync(envelope);
+
+            // Assert
+            File.Exists(sourcePath).Should().BeFalse();
+            File.Exists(sourceMinidumpPath).Should().BeFalse();
+            File.Exists(pickedPath).Should().BeTrue();
+        }
+        finally
+        {
+            if (Directory.Exists(rootDir))
+            {
+                Directory.Delete(rootDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task SubmitAsync_WithNativeAttachmentRef_UploadsAttachment()
+    {
+        // Arrange
+        using var server = WireMockServer.Start();
+        server.Given(Request.Create().UsingPost().WithPath("/api/42/upload/"))
+            .RespondWith(Response.Create()
+                .WithStatusCode(HttpStatusCode.Created)
+                .WithHeader("Location", "/api/42/upload/abc/"));
+        server.Given(Request.Create().UsingMethod("PATCH").WithPath("/api/42/upload/abc/"))
+            .RespondWith(Response.Create()
+                .WithStatusCode(HttpStatusCode.NoContent)
+                .WithHeader("Upload-Offset", "10")
+                .WithHeader("Location", "/api/42/upload/abc/?signature=final"));
+        server.Given(Request.Create().UsingPost().WithPath("/api/42/envelope/"))
+            .RespondWith(Response.Create().WithStatusCode(HttpStatusCode.OK));
+
+        var services = new ServiceCollection();
+        services.AddHttpClient(nameof(SentryClient)).AddStandardResilienceHandler(App.ConfigureResilience);
+        var client = new SentryClient(services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>());
+
+        // the native fixture with an attachment-ref as native writes it for an external crash reporter
+        var rootDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, Guid.NewGuid().ToString("N"));
+        var envelopePath = Path.Combine(rootDir, "external", "f25f4aa3-f5d5-4bc4-39ef-6f7458a116bc.envelope");
+        var attachmentPath = Path.Combine(rootDir, "external", "f25f4aa3-f5d5-4bc4-39ef-6f7458a116bc-sentry-large-attachment");
+        var dsn = new UriBuilder(server.Url!) { UserName = "e12d836b15bb49d7bbf99e64295d995b", Path = "/42" }.Uri;
+        var native = await File.ReadAllBytesAsync("data/native.envelope");
+        var refPayload = $"{{\"path\":\"{Path.GetFileName(attachmentPath)}\"}}";
+        Directory.CreateDirectory(Path.GetDirectoryName(envelopePath)!);
+        await using (var stream = File.Create(envelopePath))
+        {
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(
+                $"{{\"dsn\":\"{dsn}\",\"event_id\":\"f25f4aa3-f5d5-4bc4-39ef-6f7458a116bc\"}}\n"));
+            await stream.WriteAsync(native.AsMemory(Array.IndexOf(native, (byte)'\n') + 1));
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(
+                $"{{\"type\":\"attachment\",\"content_type\":\"application/vnd.sentry.attachment-ref+json\",\"filename\":\".sentry-large-attachment\",\"attachment_type\":\"event.attachment\",\"attachment_length\":10,\"length\":{refPayload.Length}}}\n{refPayload}"));
+        }
+        var data = Enumerable.Range(0, 10).Select(i => (byte)i).ToArray();
+        await File.WriteAllBytesAsync(attachmentPath, data);
+        var reporter = new Services.CrashReporter(await StorageFile.GetFileFromPathAsync(envelopePath), client);
+
+        try
+        {
+            // Act
+            var envelope = await reporter.LoadAsync();
+            await reporter.SubmitAsync(envelope!);
+
+            // Assert
+            var create = server.LogEntries.Single(e => e.RequestMessage!.Path == "/api/42/upload/").RequestMessage!;
+            create.Headers!["Upload-Length"].Should().Equal("10");
+            var patch = server.LogEntries.Single(e => e.RequestMessage!.Method == "PATCH").RequestMessage!;
+            patch.BodyAsBytes.Should().Equal(data);
+            var submit = server.LogEntries.Single(e => e.RequestMessage!.Path == "/api/42/envelope/").RequestMessage!;
+            var submitted = await Envelope.DeserializeAsync(new MemoryStream(submit.BodyAsBytes!));
+            submitted.TryGetEventId().Should().Be("f25f4aa3-f5d5-4bc4-39ef-6f7458a116bc");
+            submitted.Items.Should().Contain(i => i.TryGetType() == "event");
+            var placeholder = submitted.Items.Single(i => i.IsAttachmentRef);
+            placeholder.TryGetHeader("filename").Should().Be(".sentry-large-attachment");
+            placeholder.TryParseAsJson()!.ToJsonString().Should().Be("{\"location\":\"/api/42/upload/abc/?signature=final\"}");
+            File.Exists(envelopePath).Should().BeFalse();
+            File.Exists(attachmentPath).Should().BeFalse();
+        }
+        finally
+        {
+            if (Directory.Exists(rootDir))
+            {
+                Directory.Delete(rootDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task SubmitAsync_WhenAttachmentUploadFails_SubmitsReportAndReturnsError()
+    {
+        // Arrange
+        var client = new Mock<ISentryClient>();
+        var uploadError = new UploadError(EnvelopeItem.CreateAttachment("large.bin", [0x01]), new HttpRequestException("upload declined"));
+        client.SetupSequence(c => c.SubmitEnvelopeAsync(
+                It.IsAny<string>(),
+                It.IsAny<Envelope>(),
+                It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([uploadError])
+            .ReturnsAsync([]);
+
+        var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
+        reporter.UpdateFeedback(new Feedback("John Doe", "john.doe@example.com", "It crashed!"));
+        var cacheDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, Guid.NewGuid().ToString("N"));
+        var envelope = CreateCrashEnvelope(cacheDir, [0x01]);
+
+        try
+        {
+            // Act
+            var errors = await reporter.SubmitAsync(envelope);
+
+            // Assert
+            errors.Should().Equal(uploadError);
+            client.Verify(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()),
+                Times.Exactly(2));
+            Directory.Exists(cacheDir).Should().BeFalse();
+        }
+        finally
+        {
+            if (Directory.Exists(cacheDir))
+            {
+                Directory.Delete(cacheDir, true);
+            }
+        }
     }
 
     private static Envelope CreateCrashEnvelope(
@@ -994,6 +1249,13 @@ public class CrashReporterTests
                     new JsonObject { ["type"] = "event" },
                     Encoding.UTF8.GetBytes(new JsonObject { ["message"] = "crashed" }.ToJsonString()))
             ]);
+    }
+
+    private static EnvelopeItem CreateMinidumpAttachmentRef(string path)
+    {
+        var item = EnvelopeItem.CreateAttachmentRef(path, 3);
+        item.Header["attachment_type"] = "event.minidump";
+        return item;
     }
 
     private static async Task WriteSourceEnvelopeAsync(Envelope envelope, string sourcePath)

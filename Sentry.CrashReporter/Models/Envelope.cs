@@ -14,12 +14,27 @@ public record Attachment(string Filename, byte[] Data)
 {
     public EnvelopeItem? Source { get; init; }
     public bool IsMinidump { get; init; }
+    public long Size { get; init; } = Data.Length;
+    public string? Path { get; init; }
+    public string? UploadError { get; init; }
 }
 
 public sealed class EnvelopeItem(JsonObject header, byte[] payload)
 {
+    // https://develop.sentry.dev/sdk/telemetry/attachments/#attachment-placeholders
+    private const string AttachmentRefContentType = "application/vnd.sentry.attachment-ref+json";
+
     public JsonObject Header { get; } = header;
     public byte[] Payload { get; internal set; } = payload;
+    public bool IsAttachmentRef => TryGetHeader("content_type") == AttachmentRefContentType;
+    internal bool IsUserAttachment { get; private init; }
+    public string? UploadError { get; internal set; }
+
+    public long Size =>
+        IsAttachmentRef && Header.TryGetPropertyValue("attachment_length", out var node) &&
+        node is JsonValue value && value.TryGetValue(out long length)
+            ? length
+            : Payload.Length;
 
     public static EnvelopeItem CreateAttachment(string filename, byte[] data)
     {
@@ -29,12 +44,31 @@ public sealed class EnvelopeItem(JsonObject header, byte[] payload)
             ["length"] = data.Length,
             ["filename"] = filename
         };
-        return new EnvelopeItem(header, data);
+        return new EnvelopeItem(header, data) { IsUserAttachment = true };
+    }
+
+    public static EnvelopeItem CreateAttachmentRef(string path, long length)
+    {
+        var payload = Encoding.UTF8.GetBytes(new JsonObject { ["path"] = path }.ToJsonString());
+        var header = new JsonObject
+        {
+            ["type"] = "attachment",
+            ["content_type"] = AttachmentRefContentType,
+            ["length"] = payload.Length,
+            ["attachment_length"] = length,
+            ["filename"] = System.IO.Path.GetFileName(path)
+        };
+        return new EnvelopeItem(header, payload) { IsUserAttachment = true };
     }
 
     public string? TryGetType()
     {
         return TryGetHeader("type");
+    }
+
+    public string? TryGetAttachmentRefPath()
+    {
+        return IsAttachmentRef ? TryParseAsJson()?.TryGetString("path") : null;
     }
 
     public string? TryGetHeader(string key)
@@ -127,6 +161,7 @@ public sealed class Envelope
 {
     private readonly List<EnvelopeItem> _items;
     private readonly Lazy<Minidump?> _minidump;
+    private Envelope? _source;
 
     public Envelope(JsonObject header, IEnumerable<EnvelopeItem> items)
     {
@@ -134,7 +169,7 @@ public sealed class Envelope
         _items = items.ToList();
         _minidump = new Lazy<Minidump?>(() =>
         {
-            var item = _items.FirstOrDefault(i => i.TryGetHeader("attachment_type") == "event.minidump");
+            var item = _items.FirstOrDefault(i => i.TryGetHeader("attachment_type") == "event.minidump" && !i.IsAttachmentRef);
             return item is not null ? Minidump.FromBytes(item.Payload) : null;
         });
     }
@@ -166,6 +201,12 @@ public sealed class Envelope
         {
             item.Header["length"] = payload.Length;
         }
+        ItemsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetUploadError(EnvelopeItem item, string error)
+    {
+        item.UploadError = error;
         ItemsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -204,10 +245,29 @@ public sealed class Envelope
             .Select(s => new Attachment(s.Header.TryGetString("filename") ?? string.Empty, s.Payload)
             {
                 Source = s,
-                IsMinidump = s.TryGetHeader("attachment_type") == "event.minidump"
+                IsMinidump = s.TryGetHeader("attachment_type") == "event.minidump",
+                Size = s.Size,
+                Path = TryGetAttachmentRefPath(s),
+                UploadError = s.UploadError
             })
             .Where(a => !string.IsNullOrEmpty(a.Filename))
             .ToList();
+    }
+
+    // a bare filename is relative to the envelope file, or the source file of a split envelope,
+    // and other paths are accepted only for user attachments
+    public string? TryGetAttachmentRefPath(EnvelopeItem item)
+    {
+        var path = item.TryGetAttachmentRefPath();
+        if (string.IsNullOrEmpty(path) || System.IO.Path.IsPathFullyQualified(path))
+        {
+            return item.IsUserAttachment ? path : null;
+        }
+
+        var directory = System.IO.Path.GetDirectoryName((_source ?? this).FilePath);
+        return System.IO.Path.GetFileName(path) == path && !string.IsNullOrEmpty(directory)
+            ? System.IO.Path.Combine(directory, path)
+            : null;
     }
 
     public GpuCrashSplit? TrySplitGpuCrash()
@@ -248,8 +308,8 @@ public sealed class Envelope
         });
 
         return new GpuCrashSplit(
-            new Envelope(Header, Items.Except(gpuItems.Select(i => i.Item))),
-            new Envelope(header, gpuCrashItems.Prepend(new EnvelopeItem(eventHeader, payloadBytes))));
+            new Envelope(Header, Items.Except(gpuItems.Select(i => i.Item))) { _source = this },
+            new Envelope(header, gpuCrashItems.Prepend(new EnvelopeItem(eventHeader, payloadBytes))) { _source = this });
     }
 
     // derived from the crash event ID so that resubmitting the same crash is deduplicated
