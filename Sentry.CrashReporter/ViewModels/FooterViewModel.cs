@@ -32,6 +32,7 @@ public partial class FooterViewModel : ReactiveObject
     [Reactive] private bool _canResetCacheKeep;
     [Reactive] private int _cacheKeepIndex;
     [ObservableAsProperty] public partial bool IsSubmitting { get; }
+    [Reactive] private bool _isSubmitted;
     [Reactive] private double _progress;
     [Reactive] private TransferProgress? _transfer;
     private readonly IObservable<bool> _canSubmit;
@@ -102,8 +103,8 @@ public partial class FooterViewModel : ReactiveObject
             .Select(IndexToCacheKeep)
             .Subscribe(SetCacheKeep);
 
-        _canSubmit = this.WhenAnyValue(x => x.Dsn)
-            .Select(dsn => !string.IsNullOrWhiteSpace(dsn));
+        _canSubmit = this.WhenAnyValue(x => x.Dsn, x => x.IsSubmitted,
+            (dsn, isSubmitted) => !string.IsNullOrWhiteSpace(dsn) && !isSubmitted);
         var canCopyEventId = this.WhenAnyValue(x => x.EventId)
             .Select(eventId => !string.IsNullOrWhiteSpace(eventId));
         var canOpenCacheDirectory = this.WhenAnyValue(x => x.CacheDirectory)
@@ -213,7 +214,18 @@ public partial class FooterViewModel : ReactiveObject
                 Transfer = value;
                 Progress = value.Length > 0 ? Math.Clamp(100.0 * value.Transferred / value.Length, 0, 100) : 0;
             });
-            await _reporter.SubmitAsync(_envelope!, progress: progress, cancellationToken: submitCts.Token);
+            var uploadErrors = await _reporter.SubmitAsync(_envelope!, progress: progress, cancellationToken: submitCts.Token);
+            IsSubmitted = true;
+            if (uploadErrors.Length > 0)
+            {
+                foreach (var uploadError in uploadErrors)
+                {
+                    _envelope!.SetUploadError(uploadError.Item);
+                }
+                ErrorMessage = uploadErrors[0].Exception.Message;
+                _window.SetClosable(true);
+                return;
+            }
             Progress = 100;
             await Task.Yield();
             _window.Close();

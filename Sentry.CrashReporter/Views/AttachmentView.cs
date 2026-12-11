@@ -142,12 +142,12 @@ internal class AttachmentGrid : DataGrid
         {
             Header = "Filename",
             Width = new DataGridLength(1, DataGridLengthUnitType.Star),
-            CellTemplate = DataTemplateHelpers.DataTemplate(() =>
+            CellTemplate = DataTemplateHelpers.DataTemplate(() => CreateCell(() =>
                 new TextBlock()
                     .WithSourceCodePro()
                     .Margin(new Thickness(8, 0))
                     .VerticalAlignment(VerticalAlignment.Center)
-                    .Text(x => x.Binding("Filename")))
+                    .Text(x => x.Binding("Filename"))))
         });
 
         Columns.Add(new DataGridTemplateColumn
@@ -155,14 +155,23 @@ internal class AttachmentGrid : DataGrid
             Header = "Size",
             MinWidth = 120,
             Width = DataGridLength.Auto,
-            CellTemplate = DataTemplateHelpers.DataTemplate(() =>
+            CellTemplate = DataTemplateHelpers.DataTemplate(() => CreateCell(() =>
                 new TextBlock()
                     .WithSourceCodePro()
                     .Margin(new Thickness(8, 0))
                     .VerticalAlignment(VerticalAlignment.Center)
-                    .Text(x => x.Binding("Size").Converter(new FileSizeConverter())))
+                    .Text(x => x.Binding("Size").Converter(new FileSizeConverter()))))
         });
     }
+
+    // An attachment that failed to upload is shown in the error color
+    private static Grid CreateCell(Func<TextBlock> text) =>
+        new Grid().Children(
+            text().Visibility(x => x.Binding("HasUploadError")
+                .Convert<bool>(e => e ? Visibility.Collapsed : Visibility.Visible)),
+            text().Foreground(ThemeResource.Get<Brush>("SystemErrorTextColor"))
+                .Visibility(x => x.Binding("HasUploadError")
+                    .Convert<bool>(e => e ? Visibility.Visible : Visibility.Collapsed)));
 
     private void TryAutoBind()
     {

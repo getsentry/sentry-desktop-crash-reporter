@@ -11,14 +11,17 @@ namespace Sentry.CrashReporter.Services;
 
 public record TransferProgress(int Index, int Count, long Transferred, long Length);
 
+public record UploadError(EnvelopeItem Item, HttpRequestException Exception);
+
 public interface ISentryClient
 {
-    public Task SubmitEnvelopeAsync(string dsn, Envelope envelope, IProgress<TransferProgress>? progress = null, CancellationToken cancellationToken = default);
+    // returns the attachments that failed to upload, the envelope is sent without them
+    public Task<UploadError[]> SubmitEnvelopeAsync(string dsn, Envelope envelope, IProgress<TransferProgress>? progress = null, CancellationToken cancellationToken = default);
 }
 
 public class SentryClient(IHttpClientFactory httpClientFactory) : ISentryClient
 {
-    public async Task SubmitEnvelopeAsync(string dsn, Envelope envelope, IProgress<TransferProgress>? progress = null, CancellationToken cancellationToken = default)
+    public async Task<UploadError[]> SubmitEnvelopeAsync(string dsn, Envelope envelope, IProgress<TransferProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         // <scheme>://<key>@<host>:<port>/<project-id> ->
         // <scheme>://<host>:<port>/api/<project-id>/envelope
@@ -34,10 +37,11 @@ public class SentryClient(IHttpClientFactory httpClientFactory) : ISentryClient
 
         using var httpClient = httpClientFactory.CreateClient(nameof(SentryClient));
 
+        UploadError[] uploadErrors = [];
         var count = GetTransferCount(envelope);
         if (count > 1)
         {
-            envelope = await UploadAttachmentRefsAsync(httpClient, uri, envelope, count, progress, cancellationToken)
+            (envelope, uploadErrors) = await UploadAttachmentRefsAsync(httpClient, uri, envelope, count, progress, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -61,17 +65,18 @@ public class SentryClient(IHttpClientFactory httpClientFactory) : ISentryClient
             // 429 is a successful submit from our side. Log it and return so the report counts
             // as sent (and the window closes) instead of failing the whole submission.
             this.Log().LogInformation("Envelope accepted with rate limiting (HTTP 429).");
-            return;
+            return uploadErrors;
         }
 
         response.EnsureSuccessStatusCode();
 
         var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         this.Log().LogInformation(content);
+        return uploadErrors;
     }
 
     // https://develop.sentry.dev/sdk/telemetry/attachments/upload/
-    private async Task<Envelope> UploadAttachmentRefsAsync(
+    private async Task<(Envelope, UploadError[])> UploadAttachmentRefsAsync(
         HttpClient httpClient,
         Uri dsn,
         Envelope envelope,
@@ -81,6 +86,7 @@ public class SentryClient(IHttpClientFactory httpClientFactory) : ISentryClient
     {
         var index = 0;
         var items = new List<EnvelopeItem>();
+        var errors = new List<UploadError>();
         foreach (var item in envelope.Items)
         {
             var path = envelope.TryGetAttachmentRefPath(item);
@@ -91,16 +97,24 @@ public class SentryClient(IHttpClientFactory httpClientFactory) : ISentryClient
             }
 
             var transfer = index++;
-            var placeholder = await UploadAttachmentAsync(httpClient, dsn, item, path,
-                (bytes, length) => progress?.Report(new TransferProgress(transfer, count, bytes, length)),
-                cancellationToken).ConfigureAwait(false);
+            EnvelopeItem? placeholder = null;
+            try
+            {
+                placeholder = await UploadAttachmentAsync(httpClient, dsn, item, path,
+                    (bytes, length) => progress?.Report(new TransferProgress(transfer, count, bytes, length)),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpRequestException e) when (e.StatusCode is { } status && !IsRetryable(status))
+            {
+                errors.Add(new UploadError(item, e));
+            }
             if (placeholder is null)
             {
                 this.Log().LogWarning($"Failed to upload attachment {item.TryGetHeader("filename")}.");
             }
             items.Add(placeholder ?? item);
         }
-        return new Envelope(envelope.Header, items);
+        return (new Envelope(envelope.Header, items), [.. errors]);
     }
 
     private async Task<EnvelopeItem?> UploadAttachmentAsync(
@@ -125,7 +139,7 @@ public class SentryClient(IHttpClientFactory httpClientFactory) : ISentryClient
         using var created = await httpClient.SendAsync(create, cancellationToken).ConfigureAwait(false);
         if (created.StatusCode != HttpStatusCode.Created || GetHeader(created, "Location") is not { } location)
         {
-            ThrowIfRetryable(created);
+            created.EnsureSuccessStatusCode();
             return null;
         }
 
@@ -161,8 +175,9 @@ public class SentryClient(IHttpClientFactory httpClientFactory) : ISentryClient
             var current = head.IsSuccessStatusCode ? GetLongHeader(head, "Upload-Offset") : null;
             if (current is null || current <= offset || current > file.Length)
             {
-                ThrowIfRetryable(patched);
                 ThrowIfRetryable(head);
+                patched.EnsureSuccessStatusCode();
+                head.EnsureSuccessStatusCode();
                 return null;
             }
             offset = current.Value;
@@ -205,9 +220,12 @@ public class SentryClient(IHttpClientFactory httpClientFactory) : ISentryClient
     }
 
     // the upload spec marks 503 and 504 as retryable
+    private static bool IsRetryable(HttpStatusCode status) =>
+        status is HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
+
     private static void ThrowIfRetryable(HttpResponseMessage response)
     {
-        if (response.StatusCode is HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout)
+        if (IsRetryable(response.StatusCode))
         {
             response.EnsureSuccessStatusCode();
         }

@@ -16,6 +16,7 @@ public record Attachment(string Filename, byte[] Data)
     public bool IsMinidump { get; init; }
     public long Size { get; init; } = Data.Length;
     public string? Path { get; init; }
+    public bool HasUploadError { get; init; }
 }
 
 public sealed class EnvelopeItem(JsonObject header, byte[] payload)
@@ -27,6 +28,7 @@ public sealed class EnvelopeItem(JsonObject header, byte[] payload)
     public byte[] Payload { get; internal set; } = payload;
     public bool IsAttachmentRef => TryGetHeader("content_type") == AttachmentRefContentType;
     internal bool IsUserAttachment { get; private init; }
+    public bool HasUploadError { get; internal set; }
 
     public long Size =>
         IsAttachmentRef && Header.TryGetPropertyValue("attachment_length", out var node) &&
@@ -202,6 +204,12 @@ public sealed class Envelope
         ItemsChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public void SetUploadError(EnvelopeItem item)
+    {
+        item.HasUploadError = true;
+        ItemsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public string? TryGetDsn()
     {
         return TryGetHeader("dsn");
@@ -239,7 +247,8 @@ public sealed class Envelope
                 Source = s,
                 IsMinidump = s.TryGetHeader("attachment_type") == "event.minidump",
                 Size = s.Size,
-                Path = TryGetAttachmentRefPath(s)
+                Path = TryGetAttachmentRefPath(s),
+                HasUploadError = s.HasUploadError
             })
             .Where(a => !string.IsNullOrEmpty(a.Filename))
             .ToList();

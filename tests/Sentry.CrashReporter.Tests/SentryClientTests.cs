@@ -460,8 +460,10 @@ public class SentryClientTests
             ? Respond(HttpStatusCode.NotImplemented)
             : Respond(HttpStatusCode.OK));
 
-        await _client.SubmitEnvelopeAsync(Dsn, envelope);
+        var errors = await _client.SubmitEnvelopeAsync(Dsn, envelope);
 
+        errors.Single().Item.Should().BeSameAs(envelope.Items.Single(i => i.IsAttachmentRef));
+        errors.Single().Exception.StatusCode.Should().Be(HttpStatusCode.NotImplemented);
         requests.Should().HaveCount(2);
         var posted = await Envelope.DeserializeAsync(new MemoryStream(requests[^1].Content));
         posted.Items.Single(i => i.IsAttachmentRef).TryGetAttachmentRefPath().Should().Be(path);

@@ -23,6 +23,7 @@ public partial class MainViewModel : ReactiveObject, ILoadable
     [ObservableAsProperty] public partial bool HasStacktrace { get; }
     [ObservableAsProperty] public partial int TagCount { get; }
     [ObservableAsProperty] public partial int AttachmentCount { get; }
+    [ObservableAsProperty] public partial bool HasUploadError { get; }
 
     public event EventHandler? IsExecutingChanged;
 
@@ -110,6 +111,10 @@ public partial class MainViewModel : ReactiveObject, ILoadable
         _attachmentCountHelper = changes
             .Select(env => env?.TryGetAttachments().Count ?? 0)
             .ToProperty(this, x => x.AttachmentCount);
+
+        _hasUploadErrorHelper = changes
+            .Select(env => env?.TryGetAttachments().Any(a => a.HasUploadError) ?? false)
+            .ToProperty(this, x => x.HasUploadError);
 
         // Select the initial view from the properties that decide view availability. This also runs
         // without an envelope, so a configured view without data is never selected.

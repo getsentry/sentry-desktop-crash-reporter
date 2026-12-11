@@ -11,7 +11,8 @@ public interface ICrashReporter
     CacheKeep EffectiveCacheKeep { get; }
     public Task<Envelope?> LoadAsync(CancellationToken cancellationToken = default);
     public Task CacheAsync(Envelope envelope, CancellationToken cancellationToken = default);
-    public Task SubmitAsync(Envelope envelope, IProgress<TransferProgress>? progress = null, CancellationToken cancellationToken = default);
+    // returns the attachments that failed to upload, the report is sent without them
+    public Task<UploadError[]> SubmitAsync(Envelope envelope, IProgress<TransferProgress>? progress = null, CancellationToken cancellationToken = default);
     public void UpdateFeedback(Feedback? feedback);
 }
 
@@ -46,7 +47,7 @@ public class CrashReporter(
         return envelope;
     }
 
-    public async Task SubmitAsync(Envelope envelope, IProgress<TransferProgress>? progress = null, CancellationToken cancellationToken = default)
+    public async Task<UploadError[]> SubmitAsync(Envelope envelope, IProgress<TransferProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         var dsn = envelope.TryGetDsn()
                   ?? throw new InvalidOperationException("Envelope does not contain a valid DSN.");
@@ -68,10 +69,12 @@ public class CrashReporter(
         var count = crashCount + (gpuCrash is null ? 0 : SentryClient.GetTransferCount(gpuCrash));
 
         string? cachedEnvelopePath = null;
+        var uploadErrors = new List<UploadError>();
         if (crash is not null)
         {
-            cachedEnvelopePath = await SubmitEnvelopeAsync(dsn, envelope, crash,
+            (cachedEnvelopePath, var errors) = await SubmitEnvelopeAsync(dsn, envelope, crash,
                 IndexProgress(progress, 0, count), deleteEnvelope: split is null, cancellationToken);
+            uploadErrors.AddRange(errors);
             _pendingGpuCrashEnvelope = split?.GpuCrash;
         }
 
@@ -79,8 +82,9 @@ public class CrashReporter(
         {
             try
             {
-                await SubmitEnvelopeAsync(dsn, pending, pending,
+                var (_, errors) = await SubmitEnvelopeAsync(dsn, pending, pending,
                     IndexProgress(progress, crashCount, count), deleteEnvelope: true, cancellationToken);
+                uploadErrors.AddRange(errors);
                 _pendingGpuCrashEnvelope = null;
             }
             finally
@@ -114,6 +118,8 @@ public class CrashReporter(
             );
             await _client.SubmitEnvelopeAsync(dsn, feedback, null, cancellationToken);
         }
+
+        return [.. uploadErrors];
     }
 
     public void UpdateFeedback(Feedback? feedback)
@@ -224,7 +230,7 @@ public class CrashReporter(
         }
     }
 
-    private async Task<string?> SubmitEnvelopeAsync(
+    private async Task<(string?, UploadError[])> SubmitEnvelopeAsync(
         string dsn,
         Envelope envelope,
         Envelope payload,
@@ -235,14 +241,14 @@ public class CrashReporter(
         _submittingEnvelope = envelope;
         try
         {
-            await _client.SubmitEnvelopeAsync(dsn, payload, progress, cancellationToken);
+            var uploadErrors = await _client.SubmitEnvelopeAsync(dsn, payload, progress, cancellationToken);
             var cachedEnvelopePath = await CacheAsync(payload, EffectiveCacheKeep, cancellationToken);
             _submittedEnvelopes.Add(envelope);
             if (deleteEnvelope)
             {
                 DeleteEnvelope(envelope, cachedEnvelopePath);
             }
-            return cachedEnvelopePath;
+            return (cachedEnvelopePath, uploadErrors);
         }
         catch (Exception)
         {

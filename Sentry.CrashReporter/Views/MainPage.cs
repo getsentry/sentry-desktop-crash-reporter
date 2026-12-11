@@ -46,7 +46,9 @@ public sealed class MainPage : Page
         Func<MainViewModel, IDependencyPropertyBuilder<Visibility>, IBindingBuilder> Visibility,
         Func<MainViewModel, bool> IsAvailable,
         Func<MainViewModel, UIElement> Builder,
-        ViewCount? Count = null
+        ViewCount? Count = null,
+        // A bool path that shows the icon in the error color
+        string? Error = null
     );
 
     // A count that replaces the tooltip and dims the icon when zero
@@ -121,7 +123,8 @@ public sealed class MainPage : Page
             Visibility: (_, x) => x.Binding(() => Visibility.Visible),
             IsAvailable: vm => vm.Attachments is { Count: > 0 },
             Builder: vm => new AttachmentView().Envelope(x => x.Binding(() => vm.Envelope)),
-            Count: new(nameof(MainViewModel.AttachmentCount), "attachment", "attachments")
+            Count: new(nameof(MainViewModel.AttachmentCount), "attachment", "attachments"),
+            Error: nameof(MainViewModel.HasUploadError)
         ),
         new(
             Title: "Stacktrace",
@@ -244,7 +247,7 @@ public sealed class MainPage : Page
             return item.Content(new FontAwesomeIcon(view.Icon)).ToolTip(view.ToolTip);
         }
         return item
-            .Content(new Grid().Children(
+            .Content(WithError(view, new Grid().Children(
                 new FontAwesomeIcon(view.Icon)
                     .Visibility(x => x.Binding(count.Path)
                         .Convert<int>(n => n > 0 ? Visibility.Visible : Visibility.Collapsed)),
@@ -253,10 +256,22 @@ public sealed class MainPage : Page
                     // https://github.com/CommunityToolkit/Windows/blob/a6b4dc451c0e54dd29f58743894a956100e7f713/components/Segmented/src/SegmentedItem/SegmentedItem.xaml#L40-L41
                     .Foreground(ThemeResource.Get<Brush>("TextFillColorDisabledBrush"))
                     .Visibility(x => x.Binding(count.Path)
-                        .Convert<int>(n => n > 0 ? Visibility.Collapsed : Visibility.Visible))))
+                        .Convert<int>(n => n > 0 ? Visibility.Collapsed : Visibility.Visible)))))
             .ToolTipService(x => x.ToolTip(t => t.Binding(count.Path)
                 .Convert<int>(n => $"{n} {(n == 1 ? count.One : count.Many)}")));
     }
+
+    // Shows the icon in the error color while the view's error path is true
+    private static FrameworkElement WithError(ViewItem view, FrameworkElement icon) =>
+        view.Error is not { } error
+            ? icon
+            : new Grid().Children(
+                icon.Visibility(x => x.Binding(error)
+                    .Convert<bool>(e => e ? Visibility.Collapsed : Visibility.Visible)),
+                new FontAwesomeIcon(view.Icon)
+                    .Foreground(ThemeResource.Get<Brush>("SystemErrorTextColor"))
+                    .Visibility(x => x.Binding(error)
+                        .Convert<bool>(e => e ? Visibility.Visible : Visibility.Collapsed)));
 
     private static KeyboardAccelerator[] GetKeyboardAccelerators()
     {

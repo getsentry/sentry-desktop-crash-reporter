@@ -391,7 +391,7 @@ public class CrashReporterTests
                 It.IsAny<Envelope>(),
                 It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("upload failed"))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync([]);
 
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
         var cacheDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, Guid.NewGuid().ToString("N"));
@@ -429,7 +429,7 @@ public class CrashReporterTests
                 It.IsAny<Envelope>(),
                 It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("upload failed"))
-            .Returns(Task.CompletedTask);
+            .ReturnsAsync([]);
 
         var cacheKeep = new MemoryCacheService(CacheKeep.Always);
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object, cacheKeep);
@@ -567,7 +567,7 @@ public class CrashReporterTests
     {
         // Arrange
         var client = new Mock<ISentryClient>();
-        var submitCompletion = new TaskCompletionSource();
+        var submitCompletion = new TaskCompletionSource<UploadError[]>();
         client.Setup(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
             .Returns(submitCompletion.Task);
 
@@ -580,7 +580,7 @@ public class CrashReporterTests
         {
             // Act
             await reporter.CacheAsync(envelope);
-            submitCompletion.SetResult();
+            submitCompletion.SetResult([]);
             await submitTask;
 
             // Assert
@@ -590,7 +590,7 @@ public class CrashReporterTests
         {
             if (!submitCompletion.Task.IsCompleted)
             {
-                submitCompletion.SetResult();
+                submitCompletion.SetResult([]);
                 await submitTask;
             }
 
@@ -674,7 +674,7 @@ public class CrashReporterTests
                 It.IsAny<string>(),
                 It.IsAny<Envelope>(),
                 It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask)
+            .ReturnsAsync([])
             .ThrowsAsync(new HttpRequestException("feedback failed"));
 
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
@@ -819,8 +819,8 @@ public class CrashReporterTests
             {
                 submittedEnvelopes.Add(e);
                 return submittedEnvelopes.Count == 2
-                    ? Task.FromException(new HttpRequestException("upload failed"))
-                    : Task.CompletedTask;
+                    ? Task.FromException<UploadError[]>(new HttpRequestException("upload failed"))
+                    : Task.FromResult<UploadError[]>([]);
             });
         var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
         var cacheDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, Guid.NewGuid().ToString("N"));
@@ -1143,6 +1143,44 @@ public class CrashReporterTests
             if (Directory.Exists(rootDir))
             {
                 Directory.Delete(rootDir, true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task SubmitAsync_WhenAttachmentUploadFails_SubmitsReportAndReturnsError()
+    {
+        // Arrange
+        var client = new Mock<ISentryClient>();
+        var uploadError = new UploadError(EnvelopeItem.CreateAttachment("large.bin", [0x01]), new HttpRequestException("upload declined"));
+        client.SetupSequence(c => c.SubmitEnvelopeAsync(
+                It.IsAny<string>(),
+                It.IsAny<Envelope>(),
+                It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([uploadError])
+            .ReturnsAsync([]);
+
+        var reporter = new Services.CrashReporter(new Mock<IStorageFile>().Object, client.Object);
+        reporter.UpdateFeedback(new Feedback("John Doe", "john.doe@example.com", "It crashed!"));
+        var cacheDir = Path.Combine(TestContext.CurrentContext.WorkDirectory, Guid.NewGuid().ToString("N"));
+        var envelope = CreateCrashEnvelope(cacheDir, [0x01]);
+
+        try
+        {
+            // Act
+            var errors = await reporter.SubmitAsync(envelope);
+
+            // Assert
+            errors.Should().Equal(uploadError);
+            client.Verify(c => c.SubmitEnvelopeAsync(It.IsAny<string>(), It.IsAny<Envelope>(), It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>()),
+                Times.Exactly(2));
+            Directory.Exists(cacheDir).Should().BeFalse();
+        }
+        finally
+        {
+            if (Directory.Exists(cacheDir))
+            {
+                Directory.Delete(cacheDir, true);
             }
         }
     }

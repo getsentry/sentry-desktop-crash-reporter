@@ -100,7 +100,7 @@ public class FooterViewTests : RuntimeTestBase
         // Arrange
         var envelope = new Envelope(new JsonObject { { "dsn", "https://foo@bar.com/123" }, { "event_id" , "12345678901234567890123456789012" } }, []);
         var mockRuntime = MockRuntime();
-        var tcs = new TaskCompletionSource();
+        var tcs = new TaskCompletionSource<UploadError[]>();
         mockRuntime.Reporter.Setup(r => r.SubmitAsync(envelope, It.IsAny<IProgress<TransferProgress>>(), It.IsAny<CancellationToken>())).Returns(tcs.Task);
 
         // Act
@@ -132,7 +132,7 @@ public class FooterViewTests : RuntimeTestBase
         Assert.IsFalse(submitButton.IsEnabled);
 
         // Cleanup
-        tcs.SetResult();
+        tcs.SetResult([]);
     }
 
     [TestMethod]
