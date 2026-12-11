@@ -122,4 +122,42 @@ public class AttachmentViewModelTests
         // Assert
         Assert.That(envelope.Items, Contains.Item(minidumpItem));
     }
+
+    [Test]
+    public async Task Add_AddsPickedItems()
+    {
+        // Arrange
+        var item = EnvelopeItem.CreateAttachmentRef("/tmp/large.iso", 4_600_000_000);
+        var filePicker = new Mock<IFilePickerService>();
+        filePicker.Setup(p => p.PickFilesAsync()).ReturnsAsync([item]);
+        var envelope = new Envelope(new JsonObject(), Array.Empty<EnvelopeItem>());
+        var viewModel = new AttachmentViewModel(filePicker.Object) { Envelope = envelope };
+
+        // Act
+        await viewModel.AddCommand.Execute();
+
+        // Assert
+        Assert.That(envelope.Items, Is.EqualTo(new[] { item }));
+        Assert.That(viewModel.Attachments![0].Size, Is.EqualTo(4_600_000_000));
+    }
+
+    [Test]
+    public async Task Add_WhenPickerThrows_RemainsExecutable()
+    {
+        // Arrange
+        var item = EnvelopeItem.CreateAttachment("picked.txt", [0x01]);
+        var filePicker = new Mock<IFilePickerService>();
+        filePicker.SetupSequence(p => p.PickFilesAsync())
+            .ThrowsAsync(new IOException("Stream was too long."))
+            .ReturnsAsync([item]);
+        var envelope = new Envelope(new JsonObject(), Array.Empty<EnvelopeItem>());
+        var viewModel = new AttachmentViewModel(filePicker.Object) { Envelope = envelope };
+
+        // Act
+        await Assert.ThrowsAsync<IOException>(async () => await viewModel.AddCommand.Execute());
+        await viewModel.AddCommand.Execute();
+
+        // Assert
+        Assert.That(envelope.Items, Is.EqualTo(new[] { item }));
+    }
 }

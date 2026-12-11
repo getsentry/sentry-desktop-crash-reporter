@@ -88,9 +88,11 @@ public partial class App : Application
         options.Retry.UseJitter = false;
         options.Retry.MaxRetryAttempts = maxRetryAttempts;
         options.Retry.Delay = retryDelay;
+        // the upload endpoint answers 501 when resumable uploads are unsupported
         options.Retry.ShouldHandle = args => ValueTask.FromResult(
             args.Outcome.Exception is HttpRequestException ||
-            (args.Outcome.Result?.StatusCode >= HttpStatusCode.InternalServerError) ||
+            (args.Outcome.Result?.StatusCode >= HttpStatusCode.InternalServerError &&
+             args.Outcome.Result?.StatusCode != HttpStatusCode.NotImplemented) ||
             args.Outcome.Result?.StatusCode == HttpStatusCode.BadGateway ||
             args.Outcome.Result?.StatusCode == HttpStatusCode.ServiceUnavailable ||
             args.Outcome.Result?.StatusCode == HttpStatusCode.GatewayTimeout ||

@@ -160,7 +160,7 @@ internal class AttachmentGrid : DataGrid
                     .WithSourceCodePro()
                     .Margin(new Thickness(8, 0))
                     .VerticalAlignment(VerticalAlignment.Center)
-                    .Text(x => x.Binding("Data.Length").Converter(new FileSizeConverter())))
+                    .Text(x => x.Binding("Size").Converter(new FileSizeConverter())))
         });
     }
 
