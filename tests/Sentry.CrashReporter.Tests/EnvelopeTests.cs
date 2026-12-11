@@ -446,6 +446,20 @@ public class EnvelopeTests
     }
 
     [Test]
+    public async Task TryGetAttachmentRefPath_WithAbsolutePathFromFile_ReturnsNull()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "large.bin");
+        var source = new Envelope(new JsonObject(), [EnvelopeItem.CreateAttachmentRef(path, 1)]);
+        using var stream = new MemoryStream();
+        await source.SerializeAsync(stream);
+        stream.Position = 0;
+
+        var envelope = await Envelope.DeserializeAsync(stream);
+
+        envelope.TryGetAttachmentRefPath(envelope.Items[0]).Should().BeNull();
+    }
+
+    [Test]
     [TestCase("../large.bin")]
     [TestCase("sub/large.bin")]
     public void TryGetAttachmentRefPath_WithRelativePath_ReturnsNull(string path)

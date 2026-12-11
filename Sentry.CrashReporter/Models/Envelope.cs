@@ -26,6 +26,7 @@ public sealed class EnvelopeItem(JsonObject header, byte[] payload)
     public JsonObject Header { get; } = header;
     public byte[] Payload { get; internal set; } = payload;
     public bool IsAttachmentRef => TryGetHeader("content_type") == AttachmentRefContentType;
+    internal bool IsUserAttachment { get; private init; }
 
     public long Size =>
         IsAttachmentRef && Header.TryGetPropertyValue("attachment_length", out var node) &&
@@ -41,7 +42,7 @@ public sealed class EnvelopeItem(JsonObject header, byte[] payload)
             ["length"] = data.Length,
             ["filename"] = filename
         };
-        return new EnvelopeItem(header, data);
+        return new EnvelopeItem(header, data) { IsUserAttachment = true };
     }
 
     public static EnvelopeItem CreateAttachmentRef(string path, long length)
@@ -55,7 +56,7 @@ public sealed class EnvelopeItem(JsonObject header, byte[] payload)
             ["attachment_length"] = length,
             ["filename"] = System.IO.Path.GetFileName(path)
         };
-        return new EnvelopeItem(header, payload);
+        return new EnvelopeItem(header, payload) { IsUserAttachment = true };
     }
 
     public string? TryGetType()
@@ -244,13 +245,14 @@ public sealed class Envelope
             .ToList();
     }
 
-    // a bare filename is relative to the envelope file, or the source file of a split envelope
+    // a bare filename is relative to the envelope file, or the source file of a split envelope,
+    // and other paths are accepted only for user attachments
     public string? TryGetAttachmentRefPath(EnvelopeItem item)
     {
         var path = item.TryGetAttachmentRefPath();
         if (string.IsNullOrEmpty(path) || System.IO.Path.IsPathFullyQualified(path))
         {
-            return path;
+            return item.IsUserAttachment ? path : null;
         }
 
         var directory = System.IO.Path.GetDirectoryName((_source ?? this).FilePath);
