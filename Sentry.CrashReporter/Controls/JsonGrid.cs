@@ -39,10 +39,17 @@ public sealed class JsonGrid : DataGrid
     {
         if (d is JsonGrid grid)
         {
-            grid.ItemsSource = e.NewValue is JsonGridData data
-                ? new ObservableCollection<JsonGridItem>(data.Select(x => new JsonGridItem(x.Key, x.Value)))
+            grid.ItemsSource = grid.Data is { } data
+                ? new ObservableCollection<JsonGridItem>(grid.CreateItems(data))
                 : null;
         }
+    }
+
+    private IEnumerable<JsonGridItem> CreateItems(JsonGridData data)
+    {
+        var keys = EditableKeys?.ToArray() ?? [];
+        return keys.Select(key => new JsonGridItem(key, data.FirstOrDefault(x => x.Key == key).Value))
+            .Concat(data.Where(x => !keys.Contains(x.Key)).Select(x => new JsonGridItem(x.Key, x.Value)));
     }
 
     public static readonly DependencyProperty SizeKeysProperty = DependencyProperty.Register(
@@ -52,6 +59,16 @@ public sealed class JsonGrid : DataGrid
     {
         get => (IEnumerable<string>?)GetValue(SizeKeysProperty);
         set => SetValue(SizeKeysProperty, value);
+    }
+
+    public static readonly DependencyProperty EditableKeysProperty = DependencyProperty.Register(
+        nameof(EditableKeys), typeof(IEnumerable<string>), typeof(JsonGrid), new PropertyMetadata(null, OnDataChanged));
+
+    // Keys listed first, also when missing from Data, with the only editable values
+    public IEnumerable<string>? EditableKeys
+    {
+        get => (IEnumerable<string>?)GetValue(EditableKeysProperty);
+        set => SetValue(EditableKeysProperty, value);
     }
 
     public event Action? Edited;
@@ -200,7 +217,9 @@ public sealed class JsonGrid : DataGrid
 
     private void OnBeginningEdit(object? sender, DataGridBeginningEditEventArgs e)
     {
-        e.Cancel = e.EditingEventArgs is TappedRoutedEventArgs;
+        e.Cancel = e.EditingEventArgs is TappedRoutedEventArgs ||
+                   EditableKeys is { } keys && (e.Column == Columns[0] ||
+                       e.Row.DataContext is not JsonGridItem item || !keys.Contains(item.Key));
     }
 
     private void OnPreparingCellForEdit(object? sender, DataGridPreparingCellForEditEventArgs e)
@@ -313,10 +332,15 @@ public sealed class JsonGrid : DataGrid
                 return;
             }
 
-            item.Value = JsonValue.Create(text);
+            // Editable keys without a value are left out of Data
+            item.Value = text.Length == 0 && EditableKeys is not null ? null : JsonValue.Create(text);
         }
 
-        if (item == _newItem)
+        if (EditableKeys is not null)
+        {
+            SetEditableValue(data, item.Key, item.Value);
+        }
+        else if (item == _newItem)
         {
             data.Add(new(item.Key, item.Value!));
             _newItem = null;
@@ -386,17 +410,66 @@ public sealed class JsonGrid : DataGrid
             return;
         }
 
-        foreach (var index in SelectedItems.OfType<JsonGridItem>().Select(items.IndexOf).OrderDescending().ToList())
+        if (EditableKeys is { } keys)
         {
-            items.RemoveAt(index);
-            // Uncommitted added rows are not in Data
-            if (index < data.Count)
+            var selected = SelectedItems.OfType<JsonGridItem>().ToList();
+            // Editable keys stay listed without a value
+            for (var i = 0; i < selected.Count; i++)
             {
-                data.RemoveAt(index);
+                if (!keys.Contains(selected[i].Key))
+                {
+                    continue;
+                }
+
+                SetEditableValue(data, selected[i].Key, null);
+                // DataGrid does not support replacing items
+                var index = items.IndexOf(selected[i]);
+                items.RemoveAt(index);
+                selected[i] = new JsonGridItem(selected[i].Key, null);
+                items.Insert(index, selected[i]);
+            }
+
+            // Reinserted rows lose their selection
+            SelectedItems.Clear();
+            foreach (var item in selected)
+            {
+                SelectedItems.Add(item);
+            }
+        }
+        else
+        {
+            foreach (var index in SelectedItems.OfType<JsonGridItem>().Select(items.IndexOf).OrderDescending().ToList())
+            {
+                items.RemoveAt(index);
+                // Uncommitted added rows are not in Data
+                if (index < data.Count)
+                {
+                    data.RemoveAt(index);
+                }
             }
         }
 
         Edited?.Invoke();
+    }
+
+    private static void SetEditableValue(JsonGridData data, string key, JsonNode? value)
+    {
+        var index = data.Select(x => x.Key).ToList().IndexOf(key);
+        if (value is null)
+        {
+            if (index >= 0)
+            {
+                data.RemoveAt(index);
+            }
+        }
+        else if (index < 0)
+        {
+            data.Add(new(key, value));
+        }
+        else
+        {
+            data[index] = new(key, value);
+        }
     }
 
     internal string? GetSelectedText()

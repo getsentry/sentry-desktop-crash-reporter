@@ -402,6 +402,25 @@ public class MainViewModelTests
         Assert.That(viewModel.AttachmentCount, Is.EqualTo(0));
     }
 
+    [Test]
+    public async Task MainViewModel_UpdateUser()
+    {
+        // Arrange
+        var payload = new JsonObject { ["user"] = new JsonObject { ["username"] = "nobody", ["ip_address"] = "{{auto}}" } };
+        var eventItem = new EnvelopeItem(new JsonObject { ["type"] = "event" },
+            Encoding.UTF8.GetBytes(payload.ToJsonString()));
+        var viewModel = CreateViewModel(new Envelope(new JsonObject(), [eventItem]));
+
+        // Act
+        viewModel.User!["email"] = "nobody@example.com";
+        viewModel.User.Remove("ip_address");
+        await viewModel.UpdateUserCommand.Execute();
+
+        // Assert
+        Assert.That(eventItem.TryParseAsJson()?.ToJsonString(),
+            Is.EqualTo("""{"user":{"username":"nobody","email":"nobody@example.com"}}"""));
+    }
+
     private static MainViewModel CreateViewModel(Envelope envelope)
     {
         var mockReporter = new Mock<ICrashReporter>();

@@ -110,7 +110,9 @@ public sealed class MainPage : Page
             Region: "user",
             Visibility: (vm, x) => x.Binding(() => vm.User).Converter(ToVisibility),
             IsAvailable: vm => vm.User is { Count: > 0 },
-            Builder: vm => new JsonGrid().Data(x => x.Binding(() => vm.User))
+            Builder: vm => new UserView()
+                .User(x => x.Binding(() => vm.User))
+                .EditedCommand(x => x.Binding(() => vm.UpdateUserCommand))
         ),
         new(
             Title: "Attachments",
