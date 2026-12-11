@@ -164,14 +164,15 @@ internal class AttachmentGrid : DataGrid
         });
     }
 
-    // An attachment that failed to upload is shown in the error color
+    // An attachment that failed to upload is shown in the error color, with the error as a tooltip
     private static Grid CreateCell(Func<TextBlock> text) =>
         new Grid().Children(
-            text().Visibility(x => x.Binding("HasUploadError")
-                .Convert<bool>(e => e ? Visibility.Collapsed : Visibility.Visible)),
+            text().Visibility(x => x.Binding("UploadError")
+                .Convert<string?>(e => e is null ? Visibility.Visible : Visibility.Collapsed)),
             text().Foreground(ThemeResource.Get<Brush>("SystemErrorTextColor"))
-                .Visibility(x => x.Binding("HasUploadError")
-                    .Convert<bool>(e => e ? Visibility.Visible : Visibility.Collapsed)));
+                .ToolTipService(x => x.ToolTip(t => t.Binding("UploadError")))
+                .Visibility(x => x.Binding("UploadError")
+                    .Convert<string?>(e => e is null ? Visibility.Collapsed : Visibility.Visible)));
 
     private void TryAutoBind()
     {

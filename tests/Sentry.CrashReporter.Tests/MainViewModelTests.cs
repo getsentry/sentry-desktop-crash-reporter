@@ -412,7 +412,7 @@ public class MainViewModelTests
         Assert.That(viewModel.HasUploadError, Is.False);
 
         // Act
-        envelope.SetUploadError(attachment);
+        envelope.SetUploadError(attachment, "Upload declined");
 
         // Assert
         Assert.That(viewModel.HasUploadError, Is.True);

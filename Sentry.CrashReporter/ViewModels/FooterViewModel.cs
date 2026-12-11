@@ -220,7 +220,7 @@ public partial class FooterViewModel : ReactiveObject
             {
                 foreach (var uploadError in uploadErrors)
                 {
-                    _envelope!.SetUploadError(uploadError.Item);
+                    _envelope!.SetUploadError(uploadError.Item, uploadError.Exception.Message);
                 }
                 ErrorMessage = uploadErrors[0].Exception.Message;
                 _window.SetClosable(true);

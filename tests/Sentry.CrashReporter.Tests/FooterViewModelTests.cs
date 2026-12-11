@@ -577,7 +577,7 @@ public class FooterViewModelTests
         Assert.That(viewModel.Status, Is.EqualTo(FooterStatus.Error));
         Assert.That(viewModel.ErrorMessage, Is.EqualTo("Upload declined"));
         Assert.That(canSubmit, Is.False);
-        Assert.That(envelope.TryGetAttachments().Single().HasUploadError, Is.True);
+        Assert.That(envelope.TryGetAttachments().Single().UploadError, Is.EqualTo("Upload declined"));
         mockWindow.Verify(x => x.SetClosable(true), Times.Once);
         mockWindow.Verify(x => x.Close(), Times.Never);
     }

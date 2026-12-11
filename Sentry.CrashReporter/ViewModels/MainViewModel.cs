@@ -113,7 +113,7 @@ public partial class MainViewModel : ReactiveObject, ILoadable
             .ToProperty(this, x => x.AttachmentCount);
 
         _hasUploadErrorHelper = changes
-            .Select(env => env?.TryGetAttachments().Any(a => a.HasUploadError) ?? false)
+            .Select(env => env?.TryGetAttachments().Any(a => a.UploadError is not null) ?? false)
             .ToProperty(this, x => x.HasUploadError);
 
         // Select the initial view from the properties that decide view availability. This also runs
